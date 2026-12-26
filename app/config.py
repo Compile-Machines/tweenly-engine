@@ -1,8 +1,7 @@
 """Algorithm settings, all from environment variables.
 
-The Java interpolation-worker starts the engine as a child process, so these are inherited from the
-worker container's environment (set in infra/docker-compose.yml). Only processing settings live here:
-queues, retries, progress reporting and service URLs belong to the Java worker.
+Only processing settings live here. The server's own settings are in server.py and local_api.py; in the Tweenly
+cloud, retries, limits and service addresses belong to job-service.
 """
 from __future__ import annotations
 
@@ -17,7 +16,7 @@ FLOW_PRESET = os.getenv("FLOW_PRESET", "medium")
 SCENE_CUT_THRESHOLD = float(os.getenv("SCENE_CUT_THRESHOLD", "40"))
 
 # CPU threads one chunk may give ffmpeg/x264. 0 = all cores. (The NumPy math itself runs on one core.)
-# With N worker replicas on one machine set it to about cores / N, otherwise they fight over the same cores.
+# With N chunks at the same time set it to about cores / N, otherwise they fight over the same cores.
 ENGINE_THREADS = int(os.getenv("ENGINE_THREADS", "0"))
 
 # Encoder settings for each processed chunk. All chunks of a job MUST use the same settings,

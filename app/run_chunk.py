@@ -1,10 +1,8 @@
-"""Process ONE chunk and exit. This is the only way the system runs the Python code.
+"""Process ONE chunk and exit. Everything runs chunks this way: the API, the command line and the cloud (worker.py).
 
-Python here is pure computation: no queue, no network, no database. Everything around it (taking work
-from RabbitMQ, retries, cancellation, progress reporting, talking to job-service) is done by the Java
-interpolation-worker, which starts this module as a child process for each chunk:
+This is pure computation: no network and no database. The program that starts it does everything around it:
 
-    stdin   one JSON chunk task, the same camelCase fields job-service publishes:
+    stdin   one JSON chunk task, the same camelCase fields job-service sends:
             {"jobId": 7, "chunkIndex": 3, "sourcePath": "...", "startFrame": 144, "frameCount": 48,
              "last": false, "factor": 4, "mode": "flow", "fps": "24/1", "width": 1280, "height": 720,
              "outputPath": "/data/jobs/7/chunk_00003.mp4",
@@ -16,11 +14,11 @@ interpolation-worker, which starts this module as a child process for each chunk
             {"event": "cancelled"}
             {"event": "error", "message": "..."}
 
-    stderr  human-readable logs and tracebacks (the worker copies them into its own log)
+    stderr  human-readable logs and tracebacks (worker.py copies them into its own log)
 
     exit    0 done · 1 processing error · 2 bad task · 3 cancelled
 
-Cancelling: the worker sends SIGTERM. The flag is checked between frame pairs, so the chunk stops
+Cancelling: worker.py sends SIGTERM. The flag is checked between frame pairs, so the chunk stops
 within one pair, ffmpeg is shut down and the half-written output file is deleted.
 """
 from __future__ import annotations

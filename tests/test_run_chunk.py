@@ -79,7 +79,7 @@ def test_stop_request_cancels_and_removes_partial_output(clip, tmp_path):
 
 @needs_ffmpeg
 def test_runs_as_a_child_process_like_the_worker_does(clip, tmp_path):
-    """Exactly how the Java worker calls it: `python -m app.run_chunk`, task on stdin, JSON lines on stdout."""
+    """Exactly how worker.py calls it: `python -m app.run_chunk`, task on stdin, JSON lines on stdout."""
     out_file = tmp_path / "chunk.mp4"
     proc = subprocess.run([sys.executable, "-m", "app.run_chunk"], cwd=ENGINE_DIR,
                           input=json.dumps(task(clip, out_file, frameCount=24, last=True)), capture_output=True, text=True,

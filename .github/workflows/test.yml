@@ -1,0 +1,33 @@
+name: Test
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip }
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  image: # the commands from the README, with a real video
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t tweenly-engine .
+      - run: docker run -d --name engine -p 127.0.0.1:8000:8000 -v tweenly-videos:/data tweenly-engine
+      - run: docker exec engine ffmpeg -v error -f lavfi -i testsrc=size=160x120:rate=10:duration=1 -pix_fmt yuv420p /tmp/in.mp4 && docker cp engine:/tmp/in.mp4 in.mp4
+      - run: |
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 2 http://localhost:8000/health
+          id=$(curl -fsS "http://localhost:8000/v1/videos?factor=2" -F "file=@in.mp4" | jq -r .id)
+          for i in $(seq 60); do
+            status=$(curl -fsS "http://localhost:8000/v1/videos/$id" | jq -r .status)
+            [ "$status" = completed ] && break
+            sleep 2
+          done
+          curl -fsS "http://localhost:8000/v1/videos/$id/content" -o out.mp4
+          test -s out.mp4

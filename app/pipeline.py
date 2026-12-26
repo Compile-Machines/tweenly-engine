@@ -86,7 +86,7 @@ def interpolate_frames(
     progress: Callable[[int], None] | None = None,
     should_stop: Callable[[], bool] | None = None,
 ) -> int:
-    """Core loop, free of ffmpeg and RabbitMQ so it can be unit tested. Returns source frames finished."""
+    """Core loop, free of ffmpeg so it can be unit tested. Returns source frames finished."""
     it = iter(frames)
     prev = next(it, None)
     if prev is None:
