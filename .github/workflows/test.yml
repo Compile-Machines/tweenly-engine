@@ -14,6 +14,44 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
 
+  alone: # installed without the rest of Tweenly, on every system, it has to make a real video
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.11", ffmpeg: "sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg" }
+          - { os: ubuntu-latest, python: "3.14", ffmpeg: "sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg" }
+          - { os: macos-latest, python: "3.13", ffmpeg: "brew install ffmpeg" }
+          - { os: windows-latest, python: "3.13", ffmpeg: "choco install ffmpeg -y --no-progress" }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: source }
+      - uses: actions/setup-python@v7
+        with: { python-version: "${{ matrix.python }}" }
+      - run: ${{ matrix.ffmpeg }}
+      - run: pip install ./source
+      - run: |
+          mkdir elsewhere && cd elsewhere
+          ffmpeg -v error -f lavfi -i testsrc2=size=320x180:rate=15:duration=2 -f lavfi -i sine=duration=2 -pix_fmt yuv420p in.mp4
+          tweenly in.mp4 out.mp4 --factor 4
+          test "$(ffprobe -v error -select_streams v -show_entries stream=nb_frames -of csv=p=0 out.mp4 | tr -dc 0-9)" = 117
+          python -c "import tweenly; tweenly.interpolate('in.mp4', 'two.mp4', factor=2)"
+          test -s two.mp4
+
+  quality: # remakes hidden frames of real clips; fails when the score drops (benchmark/README.md)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip }
+      - uses: actions/cache@v6
+        with: { path: benchmark/clips, key: "clips-${{ hashFiles('benchmark/clips.py') }}" }
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: pip install -r requirements.txt
+      - run: python -m benchmark.run --methods tweenly --clips parkrun,pedestrians,tractor,shields --at-least 29.6
+
   image: # the commands from the README, with a real video
     runs-on: ubuntu-latest
     steps:

@@ -5,3 +5,7 @@ __pycache__/
 .env
 .git
 tests
+benchmark
+build
+dist
+*.egg-info

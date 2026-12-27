@@ -106,7 +106,9 @@ def process_video(source: str, output: str, info: VideoInfo, factor: int, mode: 
         raise VideoError("Choose another name for the output, or it would replace the original")
     if mode != "blend":
         warm_up()  # otherwise every chunk would compile the same math at the same time
-    size = chunk_frames or max(2, round(float(Fraction(info.fps)) * CHUNK_SECONDS))
+    workers = workers or default_workers()
+    # Short videos are cut smaller, so every worker has something to do. Below 8 frames, starting up costs more than it saves
+    size = chunk_frames or max(2, min(round(float(Fraction(info.fps)) * CHUNK_SECONDS), max(8, -(-info.frames // workers))))
     starts = range(0, info.frames, size)
     done_frames = [0] * len(starts)
     running: set[ChunkProcess] = set()
@@ -151,7 +153,7 @@ def process_video(source: str, output: str, info: VideoInfo, factor: int, mode: 
                 running.discard(chunk)
 
     with tempfile.TemporaryDirectory(prefix="tweenly-", dir=os.path.dirname(output)) as workdir:
-        with ThreadPoolExecutor(max_workers=workers or default_workers()) as pool:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = [pool.submit(run_chunk, index, workdir) for index in range(len(starts))]
         errors = [error for future in futures if (error := future.exception()) is not None]
         if errors:  # the real cause, not the chunks that were stopped because of it

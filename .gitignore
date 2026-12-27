@@ -9,3 +9,6 @@ Thumbs.db
 .vscode/
 .idea/
 benchmark/clips/
+build/
+dist/
+*.egg-info/

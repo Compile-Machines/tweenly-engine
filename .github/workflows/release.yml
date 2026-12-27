@@ -1,0 +1,62 @@
+# Makes a release when a version tag is pushed, for example v1.1.0:
+# a GitHub release with the package, and the Docker image at ghcr.io/compile-machines/tweenly-engine
+name: Release
+on:
+  push: { tags: ["v*"] }
+permissions: { contents: read }
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip }
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: pip install -r requirements-dev.txt build
+      - name: The tag has to be the version in app/__init__.py
+        run: test "v$(python -c 'import app; print(app.__version__)')" = "$GITHUB_REF_NAME"
+      - run: python -m pytest -q
+      - run: python -m build
+      - uses: actions/upload-artifact@v7
+        with: { name: dist, path: dist }
+
+  github:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: dist, path: dist }
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes
+        env: { GH_TOKEN: "${{ github.token }}" }
+
+  image:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
+      - run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - uses: docker/build-push-action@v7
+        with:
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: |
+            ghcr.io/compile-machines/tweenly-engine:${{ env.VERSION }}
+            ghcr.io/compile-machines/tweenly-engine:latest
+
+  pypi: # only after you made the project on pypi.org and set the repository variable PYPI to true
+    if: vars.PYPI == 'true'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions: { id-token: write }
+    environment: pypi
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: dist, path: dist }
+      - uses: pypa/gh-action-pypi-publish@release/v1
