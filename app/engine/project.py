@@ -27,9 +27,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from app.engine.compiled import compiled
-from app.engine.flow import patch_cost
-from app.engine.pyramid import gaussian_blur
+from .compiled import compiled
+from .flow import patch_cost
+from .pyramid import gaussian_blur
 
 OCCLUSION_PENALTY = 50.0  # intensity units: an occluded source almost always loses
 FOREGROUND_BONUS = 0.25   # κ, intensity units per pixel of motion away from the global motion

@@ -19,8 +19,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from app.engine.compiled import compiled, inlined
-from app.engine.warp import bilinear
+from .compiled import compiled, inlined
+from .warp import bilinear
 
 # Keeps the division safe and falls back to a plain time-weighted blend where both masks say "hidden".
 _EPS = np.float32(1e-3)

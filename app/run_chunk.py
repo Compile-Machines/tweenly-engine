@@ -30,9 +30,9 @@ import threading
 import traceback
 from typing import TextIO
 
-from app import config
-from app.flow import create_interpolator
-from app.pipeline import Cancelled, ChunkTask, process_chunk
+from . import config
+from .flow import create_interpolator
+from .pipeline import Cancelled, ChunkTask, process_chunk
 
 EXIT_DONE = 0
 EXIT_ERROR = 1

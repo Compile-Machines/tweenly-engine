@@ -1,5 +1,5 @@
-"""One chunk = one `python -m app.run_chunk` process. The math holds Python's lock, so separate processes are
-what lets chunks run at the same time, and a crash or a cancel never touches the server.
+"""One chunk = one `python -m app.run_chunk` process: chunks run at the same time, and a crash or a cancel never
+touches the server.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ class ChunkProcess:
     def __init__(self, task: dict, extra_env: dict[str, str] | None = None) -> None:
         self._stderr = tempfile.TemporaryFile()
         self._proc = subprocess.Popen(
-            [sys.executable, "-m", "app.run_chunk"], cwd=ENGINE_DIR, env={**os.environ, **(extra_env or {})},
+            [sys.executable, "-m", f"{__package__}.run_chunk"], cwd=ENGINE_DIR, env={**os.environ, **(extra_env or {})},
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._stderr, text=True, encoding="utf-8")
         try:
             with self._proc.stdin as stdin:

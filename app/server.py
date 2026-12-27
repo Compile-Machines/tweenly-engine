@@ -14,6 +14,7 @@ import hmac
 import json
 import logging
 import os
+import sys
 import threading
 
 import uvicorn
@@ -23,11 +24,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.exceptions import HTTPException
 
-from app.errors import ApiError
-from app.local_api import Videos, data_folder, router
-from app.worker import ChunkProcess
+from . import __version__
+from .errors import ApiError
+from .flow import warm_up
+from .local_api import Videos, data_folder, router
+from .video import VideoError, require_ffmpeg
+from .worker import ChunkProcess
 
-VERSION = "1.0.0"
 
 
 class _Outputs:
@@ -90,7 +93,7 @@ def _add_worker(app: FastAPI, key: str) -> None:
 
 def create_app(engine_key: str | None = None, videos: Videos | None = None) -> FastAPI:
     worker = bool(engine_key)
-    app = FastAPI(title="Tweenly engine", version=VERSION, docs_url=None if worker else "/docs", redoc_url=None,
+    app = FastAPI(title="Tweenly engine", version=__version__, docs_url=None if worker else "/docs", redoc_url=None,
                   openapi_url=None if worker else "/openapi.json")
 
     @app.exception_handler(ApiError)
@@ -116,7 +119,7 @@ def create_app(engine_key: str | None = None, videos: Videos | None = None) -> F
 
     @app.get("/health", include_in_schema=False)
     async def health():
-        return {"status": "UP", "version": VERSION}
+        return {"status": "UP", "version": __version__}
 
     if worker:
         _add_worker(app, engine_key)
@@ -125,11 +128,18 @@ def create_app(engine_key: str | None = None, videos: Videos | None = None) -> F
     return app
 
 
-def main() -> None:
+def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    try:
+        require_ffmpeg()
+    except VideoError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    threading.Thread(target=warm_up, name="warm-up", daemon=True).start()  # so the first video doesn't have to wait
     uvicorn.run(create_app(os.getenv("ENGINE_KEY") or None), host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "8000")),
                 log_level="warning", timeout_graceful_shutdown=5)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

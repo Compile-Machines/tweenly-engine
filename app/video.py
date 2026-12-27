@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -15,8 +17,9 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Callable
 
-from app.pipeline import Cancelled
-from app.worker import ChunkProcess
+from .flow import warm_up
+from .pipeline import Cancelled
+from .worker import ChunkProcess
 
 CHUNK_SECONDS = 2
 
@@ -39,6 +42,13 @@ def default_workers() -> int:
     return int(os.getenv("ENGINE_WORKERS") or max(1, (os.cpu_count() or 2) // 2))
 
 
+def require_ffmpeg() -> None:
+    if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+        return
+    how = {"win32": "winget install Gyan.FFmpeg", "darwin": "brew install ffmpeg"}.get(sys.platform, "sudo apt install ffmpeg")
+    raise VideoError(f"FFmpeg is missing. Install it with:  {how}\nThen open a new terminal and try again. Other ways: https://ffmpeg.org/download.html")
+
+
 def _run(args: list[str]) -> str:
     done = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if done.returncode != 0:
@@ -55,6 +65,9 @@ def _rate(value: str | None) -> Fraction:
 
 
 def probe(path: str) -> VideoInfo:
+    require_ffmpeg()
+    if not os.path.isfile(path):
+        raise VideoError(f"There is no file {path}")
     try:
         info = json.loads(_run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", path]))
     except VideoError:
@@ -89,6 +102,10 @@ def process_video(source: str, output: str, info: VideoInfo, factor: int, mode: 
                   should_stop: Callable[[], bool] | None = None) -> None:
     """Writes the finished video to `output`. Progress goes from 0 to 1. Raises VideoError or Cancelled."""
     source, output = os.path.abspath(source), os.path.abspath(output)
+    if source == output:
+        raise VideoError("Choose another name for the output, or it would replace the original")
+    if mode != "blend":
+        warm_up()  # otherwise every chunk would compile the same math at the same time
     size = chunk_frames or max(2, round(float(Fraction(info.fps)) * CHUNK_SECONDS))
     starts = range(0, info.frames, size)
     done_frames = [0] * len(starts)

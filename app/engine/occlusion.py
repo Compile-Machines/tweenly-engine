@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from app.engine.compiled import compiled
-from app.engine.pyramid import gaussian_blur
+from .compiled import compiled
+from .pyramid import gaussian_blur
 
 ALPHA = np.float32(0.01)
 BETA = np.float32(0.5)

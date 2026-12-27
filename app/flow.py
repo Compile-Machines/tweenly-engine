@@ -16,16 +16,17 @@ Flow is computed ONCE per direction per pair; every in-between frame reuses it.
 """
 from __future__ import annotations
 
+import threading
 from typing import Protocol
 
 import numpy as np
 
-from app.engine.flow import PRESETS, estimate_flow
-from app.engine.image import mean_abs_diff, to_gray, to_uint8
-from app.engine.interpolate import synthesize
-from app.engine.occlusion import occlusion_mask
-from app.engine.project import global_motion, photometric_error, project_flow, splat_key
-from app.engine.pyramid import build_pyramid
+from .engine.flow import PRESETS, estimate_flow
+from .engine.image import mean_abs_diff, to_gray, to_uint8
+from .engine.interpolate import synthesize
+from .engine.occlusion import occlusion_mask
+from .engine.project import global_motion, photometric_error, project_flow, splat_key
+from .engine.pyramid import build_pyramid
 
 
 class Interpolator(Protocol):
@@ -50,8 +51,20 @@ class BlendInterpolator:
         return [to_uint8(fa * (1.0 - t) + fb * t) for t in _timesteps(factor)]
 
 
+_warm = threading.Lock()
+_is_warm = False
+
+
 def warm_up() -> None:
     """Compiles everything once. Takes some seconds the first time on a computer, and is quick after that."""
+    global _is_warm
+    with _warm:
+        if not _is_warm:
+            _compile_all()
+            _is_warm = True
+
+
+def _compile_all() -> None:
     rng = np.random.default_rng(0)
     a, b = (rng.integers(0, 255, (96, 96, 3), dtype=np.uint8) // 4 for _ in range(2))
     FlowInterpolator(max_side=48).between(a, b, 2)

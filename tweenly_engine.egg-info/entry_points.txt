@@ -1,0 +1,2 @@
+[console_scripts]
+tweenly = tweenly.cli:main

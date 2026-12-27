@@ -21,8 +21,8 @@ from typing import Callable, Iterable
 
 import numpy as np
 
-from app.ffmpeg_io import FrameReader, FrameWriter, parse_preprocess
-from app.flow import Interpolator
+from .ffmpeg_io import FrameReader, FrameWriter, parse_preprocess
+from .flow import Interpolator
 
 
 class Cancelled(Exception):

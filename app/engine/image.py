@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from app.engine.compiled import compiled
+from .compiled import compiled
 
 
 @compiled

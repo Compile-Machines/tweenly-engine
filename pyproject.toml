@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tweenly-engine"
+description = "More frames for any video, with a hand-written motion engine. No pretrained models, no GPU needed."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Jiano Freo" }]
+keywords = ["video", "frame interpolation", "optical flow", "slow motion", "60fps"]
+requires-python = ">=3.11"
+dynamic = ["version"]
+dependencies = [
+  "numpy>=2.0",
+  "numba>=0.61",
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "python-multipart>=0.0.12",
+]
+
+[project.urls]
+Homepage = "https://tweenly.jianofreo.com"
+Source = "https://github.com/Compile-Machines/tweenly-engine"
+
+[project.scripts]
+tweenly = "tweenly.cli:main"
+
+# The code is in app/, and is called tweenly once it is installed
+[tool.setuptools]
+packages = ["tweenly", "tweenly.engine"]
+package-dir = { tweenly = "app" }
+
+[tool.setuptools.dynamic]
+version = { attr = "app.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

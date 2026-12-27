@@ -34,24 +34,23 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from app.engine.compiled import compiled, inlined
-from app.engine.image import gradients
-from app.engine.pyramid import box_filter, gaussian_blur
-from app.engine.warp import bilinear, upscale_flow
+from .compiled import compiled, inlined
+from .image import gradients
+from .pyramid import box_filter, gaussian_blur
+from .warp import bilinear, upscale_flow
 
 
 @dataclass(frozen=True)
 class FlowSettings:
-    iterations: int = 4          # warp/solve rounds per pyramid level
-    window_radius: int = 3       # LK window is (2r+1)^2 pixels
+    iterations: int = 3          # warp/solve rounds per pyramid level
+    window_radius: int = 4       # LK window is (2r+1)^2 pixels
     regularization: float = 1.0  # λ, in (intensity units)^2
     robust_sigma: float = 10.0   # σ of the Charbonnier weight, in intensity units (0 = plain LK)
     max_step: float = 2.0        # largest correction per iteration (px); linearisation breaks beyond that
     search_radius: int = 4       # block-matching search at the coarsest level: ±r px there
     motion_penalty: float = 0.05 # tie-breaker in block matching: prefer smaller motion when costs are equal
     median: bool = True          # 3x3 median after each level
-    smooth_sigma: float = 1.5    # Gaussian smoothing of the flow after each level (0 = off)
-    finest_sigma: float = 3.5    # the same, on the last level. More would smear small fast objects on the levels before
+    smooth_sigma: float = 1.5    # Gaussian smoothing of the flow after each level (0 = off). From 2.5, small fast objects smear
     propagation: tuple[int, ...] = (8, 4, 2)  # PatchMatch-style neighbour distances per level (() = off)
 
 
@@ -59,7 +58,7 @@ class FlowSettings:
 PRESETS: dict[str, FlowSettings] = {
     "ultrafast": FlowSettings(iterations=1, median=False, search_radius=3, propagation=()),
     "fast": FlowSettings(iterations=2, propagation=(4,)),
-    "medium": FlowSettings(iterations=4),
+    "medium": FlowSettings(),
 }
 
 
@@ -287,7 +286,7 @@ def estimate_flow(pyr0: list[np.ndarray], pyr1: list[np.ndarray], settings: Flow
         refined = lucas_kanade_level(i0, i1, start, s)
         if s.median:
             refined = median3(refined)
-        refined = gaussian_blur(refined, s.finest_sigma if level == finest_level else s.smooth_sigma)
+        refined = gaussian_blur(refined, s.smooth_sigma)
         # Refinement can drift where there is no texture or across motion boundaries: keep what matches.
         flow, cost = pick_best(i0, i1, s.window_radius, start, start_cost, refined)
         # Propagation on the coarse levels only: that's where a bad estimate spreads widest, and the

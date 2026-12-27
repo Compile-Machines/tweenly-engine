@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from app.engine.compiled import compiled
+from .compiled import compiled
 
 # 5-tap binomial kernel ≈ Gaussian with sigma 1: the classic Burt & Adelson pyramid filter.
 _BINOMIAL_5 = np.array([1, 4, 6, 4, 1], dtype=np.float32) / np.float32(16.0)

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from app.engine.compiled import compiled, inlined
+from .compiled import compiled, inlined
 
 
 @inlined
