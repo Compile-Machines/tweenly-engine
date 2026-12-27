@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+  <img src="docs/logo-light.svg" alt="Tweenly logo" height="64">
+</picture>
+
 # tweenly-engine
 
 **A hand-written motion engine that gives any video more frames.** No pretrained models, no GPU needed, no account, no limits.
