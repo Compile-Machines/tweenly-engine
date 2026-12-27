@@ -12,24 +12,36 @@ from __future__ import annotations
 
 import numpy as np
 
+from app.engine.compiled import compiled
 from app.engine.pyramid import gaussian_blur
-from app.engine.warp import Sampler, identity_grid
 
-ALPHA = 0.01
-BETA = 0.5
+ALPHA = np.float32(0.01)
+BETA = np.float32(0.5)
+
+
+@compiled
+def _inconsistent(f_ab, f_ba, out):
+    h, w = out.shape
+    one = np.float32(1)
+    for y in range(h):
+        for x in range(w):
+            u, v = f_ab[y, x, 0], f_ab[y, x, 1]
+            tx, ty = np.float32(x) + u, np.float32(y) + v
+            if not (tx >= 0 and tx <= w - 1 and ty >= 0 and ty <= h - 1):
+                out[y, x] = one
+                continue
+            x0, y0 = int(tx), int(ty)
+            x1, y1 = min(x0 + 1, w - 1), min(y0 + 1, h - 1)
+            wx, wy = tx - np.float32(x0), ty - np.float32(y0)
+            bu = (one - wy) * ((one - wx) * f_ba[y0, x0, 0] + wx * f_ba[y0, x1, 0]) + wy * ((one - wx) * f_ba[y1, x0, 0] + wx * f_ba[y1, x1, 0])
+            bv = (one - wy) * ((one - wx) * f_ba[y0, x0, 1] + wx * f_ba[y0, x1, 1]) + wy * ((one - wx) * f_ba[y1, x0, 1] + wx * f_ba[y1, x1, 1])
+            error = (u + bu) * (u + bu) + (v + bv) * (v + bv)
+            out[y, x] = one if error > ALPHA * (u * u + v * v + bu * bu + bv * bv) + BETA else np.float32(0)
 
 
 def occlusion_mask(f_ab: np.ndarray, f_ba: np.ndarray, soften_sigma: float = 1.0) -> np.ndarray:
     """Soft mask over A's pixels: 1.0 = not visible in B, 0.0 = visible. float32 (H, W)."""
-    h, w = f_ab.shape[:2]
-    xs, ys = identity_grid(h, w)
-    tx = xs + f_ab[..., 0]
-    ty = ys + f_ab[..., 1]
-    back = Sampler(tx, ty, h, w)(f_ba)
-
-    err = np.sum((f_ab + back) ** 2, axis=2)
-    tolerance = ALPHA * (np.sum(f_ab ** 2, axis=2) + np.sum(back ** 2, axis=2)) + BETA
-    outside = (tx < 0) | (tx > w - 1) | (ty < 0) | (ty > h - 1)
-    mask = ((err > tolerance) | outside).astype(np.float32)
+    mask = np.empty(f_ab.shape[:2], np.float32)
+    _inconsistent(f_ab, f_ba, mask)
     # Soft edges blend better than a hard cut-out.
     return np.clip(gaussian_blur(mask, soften_sigma), 0.0, 1.0)

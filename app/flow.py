@@ -1,7 +1,7 @@
 """Frame interpolators: given frames A and B, produce the (factor - 1) frames in between.
 
-This module is the interface the pipeline uses. The math lives in app/engine/ and is all hand-written
-NumPy (no OpenCV, no learned models):
+This module is the interface the pipeline uses. The math lives in app/engine/ and is all hand-written, in Python
+that Numba compiles (no OpenCV, no learned models):
 
     1. grayscale + Gaussian pyramid of both frames           engine/image.py, engine/pyramid.py
     2. scene-cut check on a small copy                        engine/image.py
@@ -9,8 +9,8 @@ NumPy (no OpenCV, no learned models):
        A→B and B→A (solved on a copy whose longest side is <= max_side)
     4. occlusion masks from forward-backward consistency      engine/occlusion.py
     5. for each t: project the flow to time t (splatting)     engine/project.py
-    6. upscale to full resolution                             engine/warp.py
-    7. warp both frames to t and blend, occlusion-aware       engine/interpolate.py
+    6. warp both frames to t and blend, occlusion-aware       engine/interpolate.py
+       (full resolution, cubic sampling)
 
 Flow is computed ONCE per direction per pair; every in-between frame reuses it.
 """
@@ -22,11 +22,10 @@ import numpy as np
 
 from app.engine.flow import PRESETS, estimate_flow
 from app.engine.image import mean_abs_diff, to_gray, to_uint8
-from app.engine.interpolate import planes, synthesize
+from app.engine.interpolate import synthesize
 from app.engine.occlusion import occlusion_mask
 from app.engine.project import global_motion, photometric_error, project_flow, splat_key
 from app.engine.pyramid import build_pyramid
-from app.engine.warp import upscale, upscale_flow
 
 
 class Interpolator(Protocol):
@@ -38,12 +37,24 @@ def _timesteps(factor: int) -> list[float]:
     return [step / factor for step in range(1, factor)]
 
 
+def _writable(frame: np.ndarray) -> np.ndarray:
+    """The compiled code is made for one kind of array. Anything else would be compiled again, so it is copied."""
+    return frame if frame.flags["C_CONTIGUOUS"] and frame.flags["WRITEABLE"] else np.array(frame, order="C")
+
+
 class BlendInterpolator:
     """Plain cross-fade. Fastest, but moving objects ghost. Kept as the 'blend' mode."""
 
     def between(self, a: np.ndarray, b: np.ndarray, factor: int) -> list[np.ndarray]:
         fa, fb = a.astype(np.float32), b.astype(np.float32)
         return [to_uint8(fa * (1.0 - t) + fb * t) for t in _timesteps(factor)]
+
+
+def warm_up() -> None:
+    """Compiles everything once. Takes some seconds the first time on a computer, and is quick after that."""
+    rng = np.random.default_rng(0)
+    a, b = (rng.integers(0, 255, (96, 96, 3), dtype=np.uint8) // 4 for _ in range(2))
+    FlowInterpolator(max_side=48).between(a, b, 2)
 
 
 class FlowInterpolator:
@@ -58,7 +69,7 @@ class FlowInterpolator:
         self._cached_pyramid: list[np.ndarray] | None = None
 
     def between(self, a: np.ndarray, b: np.ndarray, factor: int) -> list[np.ndarray]:
-        h, w = a.shape[:2]
+        a, b = _writable(a), _writable(b)
         pyr_a, pyr_b = self._pyramid(a), self._pyramid(b)
         level = self._flow_level(pyr_a)
 
@@ -78,17 +89,10 @@ class FlowInterpolator:
         key_a = splat_key(photometric_error(small_a, small_b, f01), occ_a, f01, background)
         key_b = splat_key(photometric_error(small_b, small_a, f10), occ_b, -f10, background)
 
-        scale = 2 ** level
-        occ_a_full = upscale(occ_a, h, w, scale)
-        occ_b_full = upscale(occ_b, h, w, scale)
-
-        planes_a, planes_b = planes(a), planes(b)
         frames = []
         for t in _timesteps(factor):
-            u_t = upscale_flow(project_flow(f01, f10, key_a, key_b, background, t), h, w, scale)
-            ft0 = u_t * np.float32(-t)
-            ft1 = u_t * np.float32(1.0 - t)
-            frames.append(synthesize(planes_a, planes_b, ft0, ft1, occ_a_full, occ_b_full, t))
+            motion = project_flow(f01, f10, key_a, key_b, background, t)
+            frames.append(synthesize(a, b, motion, occ_a, occ_b, 2 ** level, t))
         return frames
 
     def _pyramid(self, frame: np.ndarray) -> list[np.ndarray]:

@@ -1,10 +1,12 @@
-"""Hand-written interpolation math. NumPy only: no OpenCV, no learned models.
+"""Hand-written interpolation math, compiled by Numba. No OpenCV, no learned models.
 
+    compiled.py     how Numba compiles the loops
     image.py        grayscale, image gradients
     pyramid.py      Gaussian blur, box filter, image pyramid
     warp.py         bilinear sampling ("remap") and flow resizing
     flow.py         coarse-to-fine dense Lucas-Kanade optical flow
     occlusion.py    forward-backward consistency → occlusion masks
+    project.py      where everything is at time t
     interpolate.py  builds the in-between frame at time t
 
 Conventions used everywhere:
