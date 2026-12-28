@@ -12,9 +12,13 @@ from app import config
 from app.flow import create_interpolator
 
 
-def tweenly(frames: list[np.ndarray], mode: str = "flow") -> list[np.ndarray]:
-    engine = create_interpolator(mode, config.FLOW_MAX_SIDE, config.FLOW_PRESET, config.SCENE_CUT_THRESHOLD)
+def tweenly(frames: list[np.ndarray], mode: str = "flow", device: str = "cpu") -> list[np.ndarray]:
+    engine = create_interpolator(mode, config.FLOW_MAX_SIDE, config.FLOW_PRESET, config.SCENE_CUT_THRESHOLD, device)
     return [engine.between(a, b, 2)[0] for a, b in zip(frames, frames[1:])]
+
+
+def tweenly_gpu(frames: list[np.ndarray]) -> list[np.ndarray]:
+    return tweenly(frames, device="gpu")
 
 
 def crossfade(frames: list[np.ndarray]) -> list[np.ndarray]:
@@ -62,4 +66,4 @@ def rife(frames: list[np.ndarray], gpu: int = 0) -> list[np.ndarray]:
     return list(np.frombuffer(raw, np.uint8).reshape(-1, h, w, 3)[1:2 * len(frames) - 2:2])
 
 
-METHODS = {"tweenly": tweenly, "crossfade": crossfade, "ffmpeg": ffmpeg, "rife": rife}
+METHODS = {"tweenly": tweenly, "tweenly-gpu": tweenly_gpu, "crossfade": crossfade, "ffmpeg": ffmpeg, "rife": rife}

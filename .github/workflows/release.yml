@@ -1,5 +1,5 @@
 # Makes a release when a version tag is pushed, for example v1.1.0:
-# a GitHub release with the package, and the Docker image at ghcr.io/compile-machines/tweenly-engine
+# a GitHub release with the packages for every system, and the Docker image at ghcr.io/compile-machines/tweenly-engine
 name: Release
 on:
   push: { tags: ["v*"] }
@@ -13,21 +13,37 @@ jobs:
         with: { python-version: "3.12", cache: pip }
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: pip install -r requirements-dev.txt build
+      - run: pip install --no-deps -e .
       - name: The tag has to be the version in app/__init__.py
         run: test "v$(python -c 'import app; print(app.__version__)')" = "$GITHUB_REF_NAME"
       - run: python -m pytest -q
-      - run: python -m build
+      - run: python -m build --sdist
       - uses: actions/upload-artifact@v7
-        with: { name: dist, path: dist }
+        with: { name: dist-source, path: dist }
+
+  wheels: # with the Rust part already built, so that nobody who installs it needs Rust
+    needs: package
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - run: pip install cibuildwheel==4.4.0
+      - run: python -m cibuildwheel --output-dir dist # settings: pyproject.toml
+      - uses: actions/upload-artifact@v7
+        with: { name: "dist-${{ matrix.os }}", path: dist }
 
   github:
-    needs: package
+    needs: [package, wheels]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { name: dist, path: dist }
+        with: { pattern: "dist-*", merge-multiple: true, path: dist }
       - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes
         env: { GH_TOKEN: "${{ github.token }}" }
 
@@ -52,11 +68,11 @@ jobs:
 
   pypi: # only after you made the project on pypi.org and set the repository variable PYPI to true
     if: vars.PYPI == 'true'
-    needs: package
+    needs: [package, wheels]
     runs-on: ubuntu-latest
     permissions: { id-token: write }
     environment: pypi
     steps:
       - uses: actions/download-artifact@v8
-        with: { name: dist, path: dist }
+        with: { pattern: "dist-*", merge-multiple: true, path: dist }
       - uses: pypa/gh-action-pypi-publish@release/v1

@@ -9,3 +9,5 @@ benchmark
 build
 dist
 *.egg-info
+native/target
+app/_native*

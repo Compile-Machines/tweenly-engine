@@ -3,8 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from app.engine.image import to_gray
-from app.engine.pyramid import convolve_separable, gaussian_kernel
+from app.engine import gaussian_blur, to_gray
 
 
 def psnr(a: np.ndarray, b: np.ndarray) -> float:
@@ -16,8 +15,7 @@ def psnr(a: np.ndarray, b: np.ndarray) -> float:
 def ssim(a: np.ndarray, b: np.ndarray) -> float:
     """Structural similarity on the grey image (Wang et al., 2004), Gaussian window with sigma 1.5. 1 = identical."""
     x, y = to_gray(a) - 128.0, to_gray(b) - 128.0
-    kernel = gaussian_kernel(1.5)
-    blur = lambda img: convolve_separable(img, kernel)  # noqa: E731
+    blur = lambda img: gaussian_blur(img, 1.5)  # noqa: E731
     mx, my = blur(x), blur(y)
     vx, vy, cov = blur(x * x) - mx * mx, blur(y * y) - my * my, blur(x * y) - mx * my
     mx, my = mx + 128.0, my + 128.0

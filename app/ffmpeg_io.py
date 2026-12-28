@@ -3,7 +3,9 @@
 The old worker wrote every frame to disk as a JPEG, read it back, wrote the result as another JPEG,
 and then encoded that. Here frames go straight from the ffmpeg decoder into NumPy and from NumPy
 into the x264 encoder: no temp images, no quality loss. Decoding and encoding also run in their
-own processes, so they use other CPU cores while Python computes the next frame.
+own processes, so they use other CPU cores while the next frame is computed.
+
+Frames stay in the format videos are stored in, yuv420p: half the data of ordinary pictures, and no conversions.
 """
 from __future__ import annotations
 
@@ -51,12 +53,13 @@ def _read_text(handle) -> str:
 
 
 class FrameReader:
-    """Decodes `count` frames starting at frame `start_frame` as BGR arrays of shape (height, width, 3)."""
+    """Decodes `count` frames starting at frame `start_frame` as yuv420p arrays of shape (height * 3/2, width).
+    That format needs an even width and height, so odd sizes get one more pixel."""
 
     def __init__(self, path: str, start_frame: int, count: int, fps: Fraction, width: int, height: int,
                  threads: int = 0, preprocess: Iterable[str] = ()) -> None:
-        self.width, self.height = width, height
-        self.frame_bytes = width * height * 3
+        self.width, self.height = width + width % 2, height + height % 2
+        self.frame_bytes = self.width * self.height * 3 // 2
         self.frames_read = 0
         args = ["ffmpeg", "-v", "error", "-nostdin"]
         if start_frame > 0:
@@ -72,9 +75,9 @@ class FrameReader:
             # Constant frame rate on the source grid, so "frame N" always means time N/fps,
             # even for phone videos with a slightly variable frame rate.
             "-r", fraction_str(fps),
-            "-s", f"{width}x{height}",
-            *(["-vf", ",".join(PREPROCESS_FILTERS[s] for s in preprocess)] if preprocess else []),
-            "-pix_fmt", "bgr24",
+            "-vf", ",".join([f"scale={width}:{height}", "format=yuv420p", *(PREPROCESS_FILTERS[s] for s in preprocess),
+                             f"pad={self.width}:{self.height}"]),
+            "-pix_fmt", "yuv420p",
             "-f", "rawvideo", "pipe:1",
         ]
         self._stderr = tempfile.TemporaryFile()
@@ -94,7 +97,7 @@ class FrameReader:
             if got < self.frame_bytes:
                 return  # end of stream (a partial frame can only mean ffmpeg stopped)
             self.frames_read += 1
-            yield np.frombuffer(buf, dtype=np.uint8).reshape(self.height, self.width, 3)
+            yield np.frombuffer(buf, dtype=np.uint8).reshape(self.height * 3 // 2, self.width)
 
     def close(self) -> None:
         if self._proc.poll() is None:
@@ -119,17 +122,18 @@ class FrameReader:
 
 
 class FrameWriter:
-    """Encodes BGR frames to an H.264 MP4. Writes to `<path>.part` and renames on success,
+    """Encodes frames (`pixels` is ffmpeg's name for their format) to an H.264 MP4. Writes to `<path>.part` and renames on success,
     so a half-written chunk is never mistaken for a finished one."""
 
-    def __init__(self, path: str, width: int, height: int, fps: Fraction, preset: str, crf: int, threads: int = 0) -> None:
+    def __init__(self, path: str, width: int, height: int, fps: Fraction, preset: str, crf: int, threads: int = 0,
+                 pixels: str = "bgr24") -> None:
         self.path = path
         self.tmp_path = path + ".part"
         self.frames_written = 0
         os.makedirs(os.path.dirname(path), exist_ok=True)
         args = [
             "ffmpeg", "-v", "error", "-nostdin", "-y",
-            "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{width}x{height}", "-r", fraction_str(fps),
+            "-f", "rawvideo", "-pix_fmt", pixels, "-s", f"{width}x{height}", "-r", fraction_str(fps),
             "-i", "pipe:0",
             # yuv420p needs even width/height; pad odd sizes by one pixel.
             "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",

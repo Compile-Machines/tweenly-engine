@@ -6,26 +6,26 @@ We take real videos, hide every second frame, let each program remake them, and 
 
 ## Results
 
-PSNR in dB, higher is better. The best one is bold. Measured on 27 December 2026, engine 1.1.0.
+PSNR in dB, higher is better. The best one is bold. Tweenly 1.2.0 was measured on 29 December 2026, the others on 27 December. On a graphics card Tweenly scores the same (32.30 on average).
 
 | Clip | Tweenly | RIFE 4.6 | FFmpeg | Cross-fade |
 | --- | --- | --- | --- | --- |
 | `parkrun`: man running, camera follows, fine branches | **27.48** | 27.20 | 27.01 | 16.26 |
-| `stockholm`: slow pan over a city | **33.06** | 32.81 | 32.58 | 22.90 |
-| `shields`: man walking past a detailed wall | **32.68** | 32.41 | 31.45 | 20.46 |
-| `mobcal`: toy train and a moving calendar | **33.80** | 31.43 | 31.51 | 22.90 |
+| `stockholm`: slow pan over a city | **33.07** | 32.81 | 32.58 | 22.90 |
+| `shields`: man walking past a detailed wall | **32.67** | 32.41 | 31.45 | 20.46 |
+| `mobcal`: toy train and a moving calendar | **33.81** | 31.43 | 31.51 | 22.90 |
 | `pedestrians`: people passing very close to the camera | 30.59 | **32.67** | 31.31 | 28.76 |
-| `tractor`: tractor in a field, camera follows | 27.95 | **29.29** | 25.66 | 22.88 |
-| `rush_hour`: slow traffic | 32.87 | **33.22** | 33.09 | 32.02 |
-| `station`: slow zoom out over railway tracks | **38.22** | 36.68 | 37.04 | 32.56 |
+| `tractor`: tractor in a field, camera follows | 27.98 | **29.29** | 25.66 | 22.88 |
+| `rush_hour`: slow traffic | 32.81 | **33.22** | 33.09 | 32.02 |
+| `station`: slow zoom out over railway tracks | **38.21** | 36.68 | 37.04 | 32.56 |
 | `blue_sky`: turning camera, leaves against the sky | **32.66** | 32.32 | 29.50 | 17.41 |
-| `riverbed`: running water, almost impossible to follow | 19.38 | 19.72 | **20.74** | 19.94 |
-| `meeting`: people talking at a table | **42.02** | 41.52 | 41.21 | 38.86 |
-| `steel_walk`: film scene, camera moves sideways | **39.26** | 39.06 | 38.41 | 33.90 |
-| `steel_face`: film scene, face and robot arm | 31.36 | **32.39** | 31.45 | 27.74 |
-| `steel_action`: film scene, very fast motion | 30.72 | **32.48** | 28.80 | 22.46 |
+| `riverbed`: running water, almost impossible to follow | 19.42 | 19.72 | **20.74** | 19.94 |
+| `meeting`: people talking at a table | **42.03** | 41.52 | 41.21 | 38.86 |
+| `steel_walk`: film scene, camera moves sideways | **39.22** | 39.06 | 38.41 | 33.90 |
+| `steel_face`: film scene, face and robot arm | 31.34 | **32.39** | 31.45 | 27.74 |
+| `steel_action`: film scene, very fast motion | 30.81 | **32.48** | 28.80 | 22.46 |
 | **Average PSNR** | 32.29 | **32.37** | 31.41 | 25.64 |
-| **Average SSIM** | 0.9018 | 0.9045 | 0.8902 | 0.6920 |
+| **Average SSIM** | 0.9021 | 0.9045 | 0.8902 | 0.6920 |
 
 **Where we win:** detailed scenes with a moving camera, such as text, buildings and branches.
 
@@ -37,19 +37,19 @@ One new 1280x720 frame, each program running alone on the same laptop (Intel i5-
 
 | | Seconds | Runs on |
 | --- | --- | --- |
-| Cross-fade | 0.02 | processor, 1 core |
-| **Tweenly** | **0.19** | processor, 1 core |
+| Cross-fade | 0.01 | processor, 1 core |
+| **Tweenly** | **0.04** | processor, 1 core |
 | FFmpeg | 0.27 | processor |
 | RIFE 4.6 | 0.61 | graphics card, and it has to read and write PNG files |
 
-Without the PNG files, RIFE on a graphics card is much faster than this. On a real video, Tweenly uses several cores at the same time.
+Without the PNG files, RIFE on a graphics card is much faster than this. On a real video, Tweenly works on several frames at the same time, on the processor or on a graphics card. [Times for whole videos](../README.md#speed).
 
 ## Run it yourself
 
 You need Python 3.11 or newer and FFmpeg. The first run downloads about 600 MB from Xiph and Blender, and keeps only the frames it needs (in `benchmark/clips`).
 
 ```sh
-pip install -e .
+pip install -e .   # needs Rust: https://rustup.rs
 python -m benchmark.run
 python -m benchmark.run --speed --clips parkrun,shields
 ```

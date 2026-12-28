@@ -11,8 +11,13 @@ jobs:
       - uses: actions/setup-python@v7
         with: { python-version: "3.12", cache: pip }
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - uses: actions/cache@v6
+        with: { path: "~/.cargo/registry\nnative/target", key: "rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/src/**') }}", restore-keys: "rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-" }
       - run: pip install -r requirements-dev.txt
+      - run: pip install --no-deps -e .
       - run: python -m pytest -q
+      - name: Without the graphics card mode, like in the Docker image
+        run: cargo check --locked --no-default-features --manifest-path native/Cargo.toml
 
   alone: # installed without the rest of Tweenly, on every system, it has to make a real video
     strategy:
@@ -49,7 +54,10 @@ jobs:
       - uses: actions/cache@v6
         with: { path: benchmark/clips, key: "clips-${{ hashFiles('benchmark/clips.py') }}" }
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - uses: actions/cache@v6
+        with: { path: "~/.cargo/registry\nnative/target", key: "rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/src/**') }}", restore-keys: "rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-" }
       - run: pip install -r requirements.txt
+      - run: pip install --no-deps -e .
       - run: python -m benchmark.run --methods tweenly --clips parkrun,pedestrians,tractor,shields --at-least 29.6
 
   image: # the commands from the README, with a real video

@@ -31,8 +31,8 @@ import traceback
 from typing import TextIO
 
 from . import config
-from .flow import create_interpolator
-from .pipeline import Cancelled, ChunkTask, process_chunk
+from .flow import CardFailed, create_interpolator
+from .pipeline import Cancelled, ChunkResult, ChunkTask, process_chunk
 
 EXIT_DONE = 0
 EXIT_ERROR = 1
@@ -47,6 +47,21 @@ def _emit(out: TextIO, **fields) -> None:
     out.flush()  # the worker reads line by line: never leave progress sitting in a buffer
 
 
+def _process(task: ChunkTask, device: str, stdout: TextIO) -> ChunkResult:
+    interpolator = create_interpolator(task.mode, config.FLOW_MAX_SIDE, config.FLOW_PRESET, config.SCENE_CUT_THRESHOLD, device,
+                                       config.ENGINE_WORKERS)
+    return process_chunk(
+        task,
+        interpolator,
+        progress=lambda frames_done: _emit(stdout, event="progress", framesDone=frames_done),
+        should_stop=stop_requested.is_set,
+        x264_preset=config.X264_PRESET,
+        x264_crf=config.X264_CRF,
+        threads=config.ENGINE_THREADS,
+        workers=getattr(interpolator, "workers", config.ENGINE_WORKERS),
+    )
+
+
 def main(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
     signal.signal(signal.SIGTERM, lambda *_: stop_requested.set())
 
@@ -56,17 +71,14 @@ def main(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
         _emit(stdout, event="error", message=f"bad task: {exc}")
         return EXIT_BAD_TASK
 
-    interpolator = create_interpolator(task.mode, config.FLOW_MAX_SIDE, config.FLOW_PRESET, config.SCENE_CUT_THRESHOLD)
     try:
-        result = process_chunk(
-            task,
-            interpolator,
-            progress=lambda frames_done: _emit(stdout, event="progress", framesDone=frames_done),
-            should_stop=stop_requested.is_set,
-            x264_preset=config.X264_PRESET,
-            x264_crf=config.X264_CRF,
-            threads=config.ENGINE_THREADS,
-        )
+        try:
+            result = _process(task, config.ENGINE_DEVICE, stdout)
+        except CardFailed as exc:
+            if config.ENGINE_DEVICE != "auto":
+                raise
+            print(f"{exc}. Starting again on the processor.", file=sys.stderr)
+            result = _process(task, "cpu", stdout)
     except Cancelled:
         _emit(stdout, event="cancelled")
         return EXIT_CANCELLED
