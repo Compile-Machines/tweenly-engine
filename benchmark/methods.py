@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from app import config
-from app.flow import create_interpolator
+from app.motion.flow import create_interpolator
 
 
 def tweenly(frames: list[np.ndarray], mode: str = "flow", device: str = "cpu") -> list[np.ndarray]:
