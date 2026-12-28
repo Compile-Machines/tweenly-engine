@@ -1,5 +1,7 @@
 """The Rust part: every way of running it has to give the same frames."""
 import hashlib
+import io
+import json
 import os
 import subprocess
 import sys
@@ -9,7 +11,7 @@ import numpy as np
 import pytest
 
 from app import _native
-from app.flow import FlowInterpolator
+from app.flow import CardFailed, FlowInterpolator
 from app.pipeline import interpolate_frames
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -124,3 +126,27 @@ def test_scene_cut_on_the_graphics_card(card):
     a, b = np.zeros((90, 160, 3), np.uint8), np.full((90, 160, 3), 255, np.uint8)
     frames = card.between(a, b, 4)
     assert frames[0] is a and frames[2] is b
+
+
+@pytest.mark.parametrize("device, code", [("auto", 0), ("gpu", 1)])
+def test_when_the_card_fails_the_processor_finishes_the_video(tmp_path, monkeypatch, device, code):
+    from app import run_chunk
+
+    class Broken:
+        card, workers = "Broken card", 1
+
+        def between(self, a, b, factor):
+            raise CardFailed("out of memory")
+
+    real = run_chunk.create_interpolator
+    monkeypatch.setattr(run_chunk, "create_interpolator", lambda *a: real(*a) if a[4] == "cpu" else Broken())
+    monkeypatch.setattr(run_chunk.config, "ENGINE_DEVICE", device)
+    monkeypatch.setattr(run_chunk.signal, "signal", lambda *_: None)
+    source, output = tmp_path / "in.mp4", tmp_path / "out.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=10:duration=1", "-pix_fmt", "yuv420p", source], check=True)
+    task = {"jobId": 1, "chunkIndex": 0, "sourcePath": str(source), "startFrame": 0, "frameCount": 10, "last": True, "factor": 2,
+            "mode": "flow", "fps": "10/1", "width": 64, "height": 48, "outputPath": str(output)}
+    out = io.StringIO()
+    assert run_chunk.main(io.StringIO(json.dumps(task)), out) == code
+    last = json.loads(out.getvalue().splitlines()[-1])
+    assert (last["event"], last.get("framesWritten")) == (("done", 19) if code == 0 else ("error", None))

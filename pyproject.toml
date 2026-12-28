@@ -39,6 +39,7 @@ version = { attr = "app.__version__" }
 target = "tweenly._native"
 path = "native/Cargo.toml"
 args = ["--locked"]
+debug = false # also with "pip install -e ."
 
 [tool.distutils.bdist_wheel]
 py-limited-api = "cp311"

@@ -44,19 +44,34 @@ class BlendInterpolator:
         return [((a * (factor - step) + b * step + factor // 2) // factor).astype(np.uint8) for step in range(1, factor)]
 
 
+class CardFailed(Exception):
+    """The graphics card stopped working, for example because its memory is full. The processor can still do it."""
+
+
 class FlowInterpolator:
     """Bidirectional optical-flow interpolation. Many threads can use the same one."""
 
     def __init__(self, max_side: int = 640, preset: str = "medium", scene_cut_threshold: float = 40.0,
-                 device: str = "cpu") -> None:
-        """device: "cpu", "gpu", or "auto": a graphics card when there is a fast one."""
+                 device: str = "cpu", workers: int = 1) -> None:
+        """device: "cpu", "gpu", or "auto": a graphics card when there is a fast one. workers: how many threads use it."""
         self._engine = _native.Engine(max_side, preset, scene_cut_threshold, device)
         self.card: str | None = self._engine.card  # its name, or None on the processor
-        # Frame B of one pair is frame A of the next, so the last few are kept and each is only prepared once
-        self._recent: deque[tuple[np.ndarray, Future]] = deque(maxlen=64)
+        # A few pairs keep a graphics card busy; more only use more of its memory
+        self.workers = min(workers, 4) if self.card else workers
+        # Frame B of one pair is frame A of the next, so the last few are kept and each is only prepared once.
+        # Not more than needed: one 4K frame takes many megabytes.
+        self._recent: deque[tuple[np.ndarray, Future]] = deque(maxlen=2 * self.workers + 2)
         self._lock = threading.Lock()
 
     def between(self, a: np.ndarray, b: np.ndarray, factor: int) -> list[np.ndarray]:
+        try:
+            return self._between(a, b, factor)
+        except BaseException as exc:  # a Rust panic is not an Exception
+            if self.card is None or isinstance(exc, (KeyboardInterrupt, SystemExit)):
+                raise
+            raise CardFailed(f"The graphics card ({self.card}) failed: {exc}") from exc
+
+    def _between(self, a: np.ndarray, b: np.ndarray, factor: int) -> list[np.ndarray]:
         times = [step / factor for step in range(1, factor)]
         pair = self._engine.pair(self._frame(a), self._frame(b))
         if pair is None:
@@ -86,7 +101,8 @@ class FlowInterpolator:
         return ready.result()
 
 
-def create_interpolator(mode: str, max_side: int, preset: str, scene_cut_threshold: float, device: str = "cpu") -> Interpolator:
+def create_interpolator(mode: str, max_side: int, preset: str, scene_cut_threshold: float, device: str = "cpu",
+                        workers: int = 1) -> Interpolator:
     if mode == "blend":
         return BlendInterpolator()
-    return FlowInterpolator(max_side=max_side, preset=preset, scene_cut_threshold=scene_cut_threshold, device=device)
+    return FlowInterpolator(max_side=max_side, preset=preset, scene_cut_threshold=scene_cut_threshold, device=device, workers=workers)
