@@ -26,10 +26,10 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
-COPY --from=native /native/target/release/lib_native.so ./app/_native.abi3.so
+COPY --from=native /native/target/release/lib_native.so ./app/motion/_native.abi3.so
 
 VOLUME /data
 EXPOSE 8000
 HEALTHCHECK --interval=5s --timeout=5s --retries=20 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
-CMD ["python", "-m", "app.server"]
+CMD ["python", "-m", "app.api.server"]

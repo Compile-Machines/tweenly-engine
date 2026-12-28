@@ -11,14 +11,14 @@ import time
 from fractions import Fraction
 
 from . import __version__
-from .ffmpeg_io import parse_preprocess
-from .video import VideoError, probe, process_video
+from .processing.ffmpeg_io import parse_preprocess
+from .processing.video import VideoError, probe, process_video
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv == ["serve"]:
-        from .server import main as serve
+        from .api.server import main as serve
         return serve()
 
     parser = argparse.ArgumentParser(prog="tweenly", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

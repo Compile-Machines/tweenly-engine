@@ -22,10 +22,10 @@ def interpolate(source: str, output: str, factor: int = 2, mode: str = "flow", p
     progress    called with a number from 0 to 1
     device      where the math runs: "cpu", "gpu", or "auto" (default): a graphics card if there is a fast one
 
-    Raises ValueError for a wrong option, and tweenly.video.VideoError when something is wrong with the video.
+    Raises ValueError for a wrong option, and tweenly.processing.video.VideoError when something is wrong with the video.
     """
-    from .ffmpeg_io import parse_preprocess
-    from .video import probe, process_video
+    from .processing.ffmpeg_io import parse_preprocess
+    from .processing.video import probe, process_video
 
     if factor not in range(2, 9):
         raise ValueError("factor must be from 2 to 8")
