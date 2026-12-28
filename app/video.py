@@ -1,4 +1,4 @@
-"""A whole video on this computer: probe it, process its chunks side by side, join them and put the sound back.
+"""A whole video on this computer: probe it, make the frames in between, and put the sound back.
 
 In the Tweenly cloud, job-service and media-service do these steps. This is the same thing in one place, for the
 command line and the local API.
@@ -11,16 +11,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Callable
 
 from .pipeline import Cancelled
 from .worker import ChunkProcess
-
-CHUNK_SECONDS = 2
 
 
 class VideoError(Exception):
@@ -96,77 +92,49 @@ def probe(path: str) -> VideoInfo:
 
 
 def process_video(source: str, output: str, info: VideoInfo, factor: int, mode: str = "flow", preprocess: str = "",
-                  workers: int | None = None, chunk_frames: int | None = None,
-                  progress: Callable[[float], None] | None = None,
+                  workers: int | None = None, device: str | None = None, progress: Callable[[float], None] | None = None,
                   should_stop: Callable[[], bool] | None = None) -> None:
     """Writes the finished video to `output`. Progress goes from 0 to 1. Raises VideoError or Cancelled."""
     source, output = os.path.abspath(source), os.path.abspath(output)
     if source == output:
         raise VideoError("Choose another name for the output, or it would replace the original")
-    workers = workers or default_workers()
-    # Short videos are cut smaller, so every worker has something to do. Below 8 frames, starting up costs more than it saves
-    size = chunk_frames or max(2, min(round(float(Fraction(info.fps)) * CHUNK_SECONDS), max(8, -(-info.frames // workers))))
-    starts = range(0, info.frames, size)
-    done_frames = [0] * len(starts)
-    running: set[ChunkProcess] = set()
-    lock = threading.Lock()
-    failed = threading.Event()
-    stopping = lambda: failed.is_set() or (should_stop is not None and should_stop())  # noqa: E731
+    stopping = lambda: should_stop is not None and should_stop()  # noqa: E731
+    if stopping():
+        raise Cancelled()
 
-    def run_chunk(index: int, workdir: str) -> str | None:
-        if stopping():
-            raise Cancelled()
-        start = starts[index]
+    with tempfile.TemporaryDirectory(prefix="tweenly-", dir=os.path.dirname(output)) as workdir:
+        # The whole video is one chunk here: one reader and one encoder, with many frames calculated in between
         chunk = ChunkProcess({
-            "jobId": 0, "chunkIndex": index, "sourcePath": source, "startFrame": start,
-            "frameCount": min(size, info.frames - start), "last": index == len(starts) - 1, "factor": factor, "mode": mode,
-            "fps": info.fps, "width": info.width, "height": info.height, "preprocess": preprocess,
-            "outputPath": os.path.join(workdir, f"chunk_{index:05d}.mp4"),
-        }, {"ENGINE_THREADS": os.getenv("ENGINE_THREADS") or "2"})
-        with lock:
-            running.add(chunk)
+            "jobId": 0, "chunkIndex": 0, "sourcePath": source, "startFrame": 0, "frameCount": info.frames, "last": True,
+            "factor": factor, "mode": mode, "fps": info.fps, "width": info.width, "height": info.height,
+            "preprocess": preprocess, "outputPath": os.path.join(workdir, "picture.mp4"),
+        }, {"ENGINE_WORKERS": str(workers or default_workers()), "ENGINE_THREADS": os.getenv("ENGINE_THREADS") or "0",
+            **({"ENGINE_DEVICE": device} if device else {})})
         try:
             for event in chunk.events():
                 if event["event"] == "progress":
-                    done_frames[index] = event["framesDone"]
                     if progress is not None:
-                        progress(min(1.0, sum(done_frames) / info.frames))
+                        progress(min(1.0, event["framesDone"] / info.frames))
                     if stopping():
                         chunk.stop()
                 elif event["event"] == "done":
-                    return event["outputPath"]  # None: the frame count was an estimate and this part is empty
+                    if event["outputPath"] is None:
+                        raise VideoError("No frames could be read from this video")
+                    if stopping():
+                        raise Cancelled()
+                    _add_sound(event["outputPath"], source, info.has_audio, workdir, output)
                 elif event["event"] == "cancelled" or stopping():
                     raise Cancelled()
                 else:
                     raise VideoError(event.get("message") or "The video could not be processed")
-        except BaseException:
-            failed.set()
-            with lock:
-                for other in running:
-                    other.stop()
-            raise
         finally:
-            with lock:
-                running.discard(chunk)
-
-    with tempfile.TemporaryDirectory(prefix="tweenly-", dir=os.path.dirname(output)) as workdir:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(run_chunk, index, workdir) for index in range(len(starts))]
-        errors = [error for future in futures if (error := future.exception()) is not None]
-        if errors:  # the real cause, not the chunks that were stopped because of it
-            raise next((error for error in errors if not isinstance(error, Cancelled)), errors[0])
-        _join([path for future in futures if (path := future.result())], source, info.has_audio, workdir, output)
+            chunk.stop()
+            chunk.wait()
 
 
-def _join(chunks: list[str], source: str, has_audio: bool, workdir: str, output: str) -> None:
+def _add_sound(picture: str, source: str, has_audio: bool, workdir: str, output: str) -> None:
     """Same as media-service: the picture is copied as is, the sound becomes AAC so it always fits in an MP4."""
-    if not chunks:
-        raise VideoError("No frames could be read from this video")
-    names = os.path.join(workdir, "chunks.txt")
-    with open(names, "w", encoding="utf-8") as fh:
-        fh.writelines(f"file '{os.path.basename(path)}'\n" for path in chunks)
-    joined = os.path.join(workdir, "joined.mp4")
+    finished = os.path.join(workdir, "finished.mp4")
     sound = ["-i", source, "-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k"] if has_audio else ["-map", "0:v:0"]
-    _run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", names, *sound,
-          "-c:v", "copy", "-movflags", "+faststart", joined])
-    os.replace(joined, output)
+    _run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", picture, *sound, "-c:v", "copy", "-movflags", "+faststart", finished])
+    os.replace(finished, output)

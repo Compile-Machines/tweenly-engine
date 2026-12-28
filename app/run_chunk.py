@@ -56,8 +56,10 @@ def main(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
         _emit(stdout, event="error", message=f"bad task: {exc}")
         return EXIT_BAD_TASK
 
-    interpolator = create_interpolator(task.mode, config.FLOW_MAX_SIDE, config.FLOW_PRESET, config.SCENE_CUT_THRESHOLD)
     try:
+        interpolator = create_interpolator(task.mode, config.FLOW_MAX_SIDE, config.FLOW_PRESET, config.SCENE_CUT_THRESHOLD, config.ENGINE_DEVICE)
+        # A few pairs keep a graphics card busy; more only use more of its memory
+        workers = min(config.ENGINE_WORKERS, 4) if getattr(interpolator, "card", None) else config.ENGINE_WORKERS
         result = process_chunk(
             task,
             interpolator,
@@ -66,6 +68,7 @@ def main(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
             x264_preset=config.X264_PRESET,
             x264_crf=config.X264_CRF,
             threads=config.ENGINE_THREADS,
+            workers=workers,
         )
     except Cancelled:
         _emit(stdout, event="cancelled")
