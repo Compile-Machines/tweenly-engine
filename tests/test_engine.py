@@ -5,9 +5,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from app.engine import (box_filter, double_flow, downsample, estimate_flow, gaussian_blur, gaussian_kernel, gradients, median3,
+from app.motion.engine import (box_filter, double_flow, downsample, estimate_flow, gaussian_blur, gaussian_kernel, gradients, median3,
                         occlusion_mask, to_gray, warp_by_flow)
-from app.flow import FlowInterpolator
+from app.motion.flow import FlowInterpolator
 
 
 def sinusoid_texture(h, w, dx=0.0, dy=0.0, seed=3):

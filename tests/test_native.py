@@ -10,9 +10,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from app import _native
-from app.flow import CardFailed, FlowInterpolator
-from app.pipeline import interpolate_frames
+from app.motion import _native
+from app.motion.flow import CardFailed, FlowInterpolator
+from app.processing.pipeline import interpolate_frames
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,7 +53,7 @@ def card():
 def test_processors_without_avx2_give_exactly_the_same_frames():
     code = """if 1:
         import hashlib
-        from app.flow import FlowInterpolator
+        from app.motion.flow import FlowInterpolator
         from tests.test_native import scene, to_yuv
         frames = FlowInterpolator(max_side=200).between(to_yuv(scene(0)), to_yuv(scene(30)), 3) + FlowInterpolator().between(scene(0), scene(30), 2)
         print(hashlib.md5(b"".join(f.tobytes() for f in frames)).hexdigest())"""
@@ -130,7 +130,7 @@ def test_scene_cut_on_the_graphics_card(card):
 
 @pytest.mark.parametrize("device, code", [("auto", 0), ("gpu", 1)])
 def test_when_the_card_fails_the_processor_finishes_the_video(tmp_path, monkeypatch, device, code):
-    from app import run_chunk
+    from app.processing import run_chunk
 
     class Broken:
         card, workers = "Broken card", 1

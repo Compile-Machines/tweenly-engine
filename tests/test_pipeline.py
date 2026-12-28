@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from app.pipeline import Cancelled, ChunkTask, interpolate_frames
+from app.processing.pipeline import Cancelled, ChunkTask, interpolate_frames
 
 
 class LabelInterpolator:

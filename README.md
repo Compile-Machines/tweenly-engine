@@ -138,7 +138,7 @@ flowchart TB
     blend --> io_out["FFmpeg encode pipe → video"]
 ```
 
-All the math lives in `native/src/`. `app/flow.py` connects it to Python.
+All the math lives in `native/src/`. `app/motion/flow.py` connects it to Python.
 
 | File | Hand-written piece |
 | --- | --- |
@@ -160,10 +160,10 @@ Whole videos, with reading and saving, on a laptop (Intel i5-12450HX, NVIDIA RTX
 
 | Video | Factor | Version 1.1 | Processor | Graphics card |
 | --- | --- | --- | --- | --- |
-| 1280×720, 252 frames | 2 | 17.8 s | 3.9 s | **2.8 s** |
-| 1280×720, 252 frames | 4 | 24.2 s | 5.4 s | **3.4 s** |
-| 3840×2160, 180 frames | 2 | | 11.4 s | **9.8 s** |
-| 3840×2160, 180 frames | 4 | | 19.2 s | **15.7 s** |
+| 1280×720, 252 frames | 2 | 18 s | 4 s | **3 s** |
+| 1280×720, 252 frames | 4 | 24 s | 6 s | **4 s** |
+| 3840×2160, 180 frames | 2 | | 11 s | **10 s** |
+| 3840×2160, 180 frames | 4 | | 19 s | **16 s** |
 
 Most of the time that is left is saving the video, which the processor always does.
 
@@ -178,16 +178,19 @@ python -m pytest -q
 python -m benchmark.run --methods tweenly
 ```
 
-The code is in `app/`, and is called `tweenly` once it is installed. A change to the math has to keep or raise the benchmark score; GitHub checks that on every push.
+The code is in `app/`, and is called `tweenly` once it is installed:
 
-To make a release, change `__version__` in `app/__init__.py`, push, and then push a tag with the same number:
+| Folder | |
+| --- | --- |
+| `app/` | The command (`cli.py`) and the settings (`config.py`) |
+| `app/api/` | The local API, and the door for the Tweenly cloud |
+| `app/processing/` | From a video file to a smoother one: reading, splitting the work, saving |
+| `app/motion/` | Connects Python to the math |
+| `native/` | The math, in Rust |
 
-```sh
-git tag v1.2.0
-git push origin v1.2.0
-```
+A change to the math has to keep or raise the benchmark score; GitHub checks that on every push.
 
-GitHub then builds the packages for every system. Change the number in the install command above too.
+Every push to `main` becomes a [release](https://github.com/Compile-Machines/tweenly-engine/releases) once all checks pass, with packages for every system. GitHub picks the next number: `v1.2.0` becomes `v1.2.1`. For a bigger step, put `[minor]` or `[major]` in a commit message.
 
 ## Licence
 

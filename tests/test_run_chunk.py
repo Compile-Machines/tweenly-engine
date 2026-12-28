@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from app import run_chunk
+from app.processing import run_chunk
 
 ENGINE_DIR = Path(__file__).resolve().parents[1]
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
@@ -79,9 +79,9 @@ def test_stop_request_cancels_and_removes_partial_output(clip, tmp_path):
 
 @needs_ffmpeg
 def test_runs_as_a_child_process_like_the_worker_does(clip, tmp_path):
-    """Exactly how worker.py calls it: `python -m app.run_chunk`, task on stdin, JSON lines on stdout."""
+    """Exactly how worker.py calls it: `python -m app.processing.run_chunk`, task on stdin, JSON lines on stdout."""
     out_file = tmp_path / "chunk.mp4"
-    proc = subprocess.run([sys.executable, "-m", "app.run_chunk"], cwd=ENGINE_DIR,
+    proc = subprocess.run([sys.executable, "-m", "app.processing.run_chunk"], cwd=ENGINE_DIR,
                           input=json.dumps(task(clip, out_file, frameCount=24, last=True)), capture_output=True, text=True,
                           timeout=120)
     assert proc.returncode == 0, proc.stderr

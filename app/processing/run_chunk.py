@@ -30,8 +30,8 @@ import threading
 import traceback
 from typing import TextIO
 
-from . import config
-from .flow import CardFailed, create_interpolator
+from .. import config
+from ..motion.flow import CardFailed, create_interpolator
 from .pipeline import Cancelled, ChunkResult, ChunkTask, process_chunk
 
 EXIT_DONE = 0

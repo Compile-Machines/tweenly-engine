@@ -10,9 +10,9 @@ import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 
-from app.local_api import Videos
-from app.server import create_app
-from app.video import probe
+from app.api.local_api import Videos
+from app.api.server import create_app
+from app.processing.video import probe
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None, reason="ffmpeg not installed")
 KEY = "test-engine-key"
@@ -118,7 +118,7 @@ def test_worker_streams_the_same_events_and_the_same_video(clip, tmp_path):
 
     import sys
     direct = chunk_task(clip, tmp_path / "direct.mp4")
-    subprocess.run([sys.executable, "-m", "app.run_chunk"], input=json.dumps(direct), text=True, check=True, capture_output=True)
+    subprocess.run([sys.executable, "-m", "app.processing.run_chunk"], input=json.dumps(direct), text=True, check=True, capture_output=True)
     assert (tmp_path / "http.mp4").read_bytes() == (tmp_path / "direct.mp4").read_bytes()
 
 

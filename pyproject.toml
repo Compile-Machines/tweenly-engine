@@ -28,7 +28,7 @@ tweenly = "tweenly.cli:main"
 
 # The code is in app/, and is called tweenly once it is installed
 [tool.setuptools]
-packages = ["tweenly"]
+packages = ["tweenly", "tweenly.api", "tweenly.motion", "tweenly.processing"]
 package-dir = { tweenly = "app" }
 
 [tool.setuptools.dynamic]
@@ -36,7 +36,7 @@ version = { attr = "app.__version__" }
 
 # The math, in Rust. One file works for every Python from 3.11 on.
 [[tool.setuptools-rust.ext-modules]]
-target = "tweenly._native"
+target = "tweenly.motion._native"
 path = "native/Cargo.toml"
 args = ["--locked"]
 debug = false # also with "pip install -e ."
@@ -48,7 +48,7 @@ py-limited-api = "cp311"
 [tool.cibuildwheel]
 build = "cp311-*"
 skip = "*-musllinux_* *-win32 *-manylinux_i686"
-test-command = "python -c \"from tweenly.flow import FlowInterpolator; import numpy as np; FlowInterpolator().between(np.zeros((64, 64, 3), np.uint8), np.ones((64, 64, 3), np.uint8), 2)\""
+test-command = "python -c \"from tweenly.motion.flow import FlowInterpolator; import numpy as np; FlowInterpolator().between(np.zeros((64, 64, 3), np.uint8), np.ones((64, 64, 3), np.uint8), 2)\""
 
 [tool.cibuildwheel.linux]
 before-all = "curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal"

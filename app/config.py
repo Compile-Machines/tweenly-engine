@@ -1,6 +1,6 @@
 """Algorithm settings, all from environment variables.
 
-Only processing settings live here. The server's own settings are in server.py and local_api.py; in the Tweenly
+Only processing settings live here. The server's own settings are in api/; in the Tweenly
 cloud, retries, limits and service addresses belong to job-service.
 """
 from __future__ import annotations

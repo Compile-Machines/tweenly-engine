@@ -15,7 +15,7 @@ from typing import Iterator
 
 log = logging.getLogger("engine.worker")
 
-ENGINE_DIR = Path(__file__).resolve().parents[1]
+ENGINE_DIR = Path(__file__).resolve().parents[2]
 STOP_GRACE_SECONDS = 10
 FINAL_EVENTS = {"done", "cancelled", "error"}
 

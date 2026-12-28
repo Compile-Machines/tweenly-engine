@@ -24,11 +24,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.exceptions import HTTPException
 
-from . import __version__
+from .. import __version__
 from .errors import ApiError
 from .local_api import Videos, data_folder, router
-from .video import VideoError, require_ffmpeg
-from .worker import ChunkProcess
+from ..processing.video import VideoError, require_ffmpeg
+from ..processing.worker import ChunkProcess
 
 
 

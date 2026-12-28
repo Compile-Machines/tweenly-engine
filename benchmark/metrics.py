@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from app.engine import gaussian_blur, to_gray
+from app.motion.engine import gaussian_blur, to_gray
 
 
 def psnr(a: np.ndarray, b: np.ndarray) -> float:

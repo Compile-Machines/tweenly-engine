@@ -8,8 +8,9 @@ import numpy as np
 import pytest
 
 import app
-from app import cli, video
-from app.flow import FlowInterpolator
+from app import cli
+from app.processing import video
+from app.motion.flow import FlowInterpolator
 
 ROOT = Path(__file__).resolve().parents[1]
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
@@ -70,5 +71,5 @@ def test_the_engine_needs_nothing_from_the_other_repositories():
         text = path.read_text("utf-8")
         for word in ("http://job-service", "http://media-service", "psycopg", "urllib.request", "tweenly.jianofreo.com"):
             assert word not in text, f"{path.name} contains {word}"
-    done = subprocess.run([sys.executable, "-c", "import app, app.server; print(app.__version__)"], cwd=ROOT, capture_output=True, text=True)
+    done = subprocess.run([sys.executable, "-c", "import app, app.api.server; print(app.__version__)"], cwd=ROOT, capture_output=True, text=True)
     assert done.stdout.strip() == app.__version__

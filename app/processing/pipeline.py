@@ -26,7 +26,7 @@ from typing import Callable, Iterable, Iterator
 import numpy as np
 
 from .ffmpeg_io import FrameReader, FrameWriter, parse_preprocess
-from .flow import Interpolator
+from ..motion.flow import Interpolator
 
 
 class Cancelled(Exception):
