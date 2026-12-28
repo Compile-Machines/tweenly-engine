@@ -3,7 +3,7 @@
 //! Python makes the arrays, also the ones for results, and passes them here as plain memory.
 
 use pyo3::buffer::{Element, PyBuffer};
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 
 use crate::engine::{self, Layout};
@@ -35,45 +35,122 @@ fn layout(name: &str, w: usize, h: usize) -> PyResult<Layout> {
     }
 }
 
-#[pyclass(unsendable)]
+/// On the processor, or on the graphics card
+enum On<C, G> {
+    Cpu(C),
+    #[cfg(feature = "gpu")]
+    Gpu(G),
+    #[cfg(not(feature = "gpu"))]
+    #[allow(dead_code)]
+    Never(std::marker::PhantomData<G>),
+}
+
+#[cfg(feature = "gpu")]
+use crate::gpu;
+#[cfg(not(feature = "gpu"))]
+mod gpu {
+    pub struct Frame;
+    pub struct Pair;
+    pub struct Gpu;
+}
+
+#[pyclass(frozen)]
 struct Engine {
-    engine: engine::Engine,
-    size: (usize, usize, Layout),
+    on: On<engine::Engine, std::sync::Arc<gpu::Gpu>>,
+    /// The name of the graphics card, or None on the processor
+    #[pyo3(get)]
+    card: Option<String>,
+}
+
+#[pyclass(frozen)]
+struct Frame(On<engine::Frame, gpu::Frame>);
+
+/// Two frames and the motion between them
+#[pyclass(frozen)]
+struct Pair {
+    a: Py<Frame>,
+    b: Py<Frame>,
+    pair: On<engine::Pair, gpu::Pair>,
+}
+
+#[cfg(feature = "gpu")]
+fn open_card(max_side: usize, preset: &str, scene_cut: f32, only_fast: bool) -> Result<gpu::Gpu, String> {
+    // A broken driver should not take the whole program down
+    let hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let opened = std::panic::catch_unwind(|| gpu::Gpu::new(max_side, preset, scene_cut, only_fast));
+    std::panic::set_hook(hook);
+    opened.unwrap_or_else(|_| Err("the graphics card did not start".into()))
 }
 
 #[pymethods]
 impl Engine {
+    /// device: "cpu", "gpu", or "auto" (a graphics card when there is a fast one)
     #[new]
-    fn new(max_side: usize, preset: &str, scene_cut: f32) -> Self {
-        Engine { engine: engine::Engine::new(max_side.max(1), preset, scene_cut), size: (0, 0, Layout::Bgr) }
+    fn new(py: Python<'_>, max_side: usize, preset: &str, scene_cut: f32, device: &str) -> PyResult<Self> {
+        match device {
+            "cpu" => {}
+            #[cfg(feature = "gpu")]
+            "gpu" | "auto" => match py.detach(|| open_card(max_side, preset, scene_cut, device == "auto")) {
+                Ok(opened) => return Ok(Engine { card: Some(opened.name.clone()), on: On::Gpu(opened.into()) }),
+                Err(why) if device == "gpu" => return Err(PyRuntimeError::new_err(format!("Can't use the graphics card: {why}"))),
+                Err(_) => {}
+            },
+            #[cfg(not(feature = "gpu"))]
+            "auto" => {}
+            #[cfg(not(feature = "gpu"))]
+            "gpu" => return Err(PyRuntimeError::new_err("This version of the engine was made without the graphics card mode")),
+            _ => return Err(PyValueError::new_err("device must be cpu, gpu or auto")),
+        }
+        let _ = py;
+        Ok(Engine { on: On::Cpu(engine::Engine::new(max_side, preset, scene_cut)), card: None })
     }
 
-    /// The next frame of the video
-    fn load(&mut self, py: Python<'_>, frame: PyBuffer<u8>, width: usize, height: usize, pixels: &str) -> PyResult<()> {
+    fn frame(&self, py: Python<'_>, frame: PyBuffer<u8>, width: usize, height: usize, pixels: &str) -> PyResult<Frame> {
         let layout = layout(pixels, width, height)?;
         let data = read(&frame)?;
         if data.len() != layout.bytes(width, height) {
             return Err(PyValueError::new_err("the frame has the wrong size"));
         }
-        self.size = (width, height, layout);
-        let engine = &mut self.engine;
-        py.detach(|| engine.load(data, width, height, layout));
-        Ok(())
+        Ok(Frame(py.detach(|| match &self.on {
+            On::Cpu(engine) => On::Cpu(engine.frame(data, width, height, layout)),
+            #[cfg(feature = "gpu")]
+            On::Gpu(gpu) => On::Gpu(gpu.frame(data, width, height, layout)),
+            #[cfg(not(feature = "gpu"))]
+            On::Never(_) => unreachable!(),
+        })))
     }
 
-    /// Works out the motion between the last two frames. False at a scene cut.
-    fn compare(&mut self, py: Python<'_>) -> bool {
-        let engine = &mut self.engine;
-        py.detach(|| engine.compare())
+    /// Works out the motion between two frames. None at a scene cut.
+    fn pair(&self, py: Python<'_>, a: Py<Frame>, b: Py<Frame>) -> Option<Pair> {
+        let (first, second) = (&a.get().0, &b.get().0);
+        let pair = py.detach(|| match (&self.on, first, second) {
+            (On::Cpu(engine), On::Cpu(a), On::Cpu(b)) => engine.pair(a, b).map(On::Cpu),
+            #[cfg(feature = "gpu")]
+            (On::Gpu(gpu), On::Gpu(a), On::Gpu(b)) => gpu.pair(a, b).map(On::Gpu),
+            _ => None,
+        })?;
+        Some(Pair { a, b, pair })
     }
+}
 
-    /// Draws the frame at time t (0 to 1) between the last two
+#[pymethods]
+impl Pair {
+    /// Draws the frame at time t (0 to 1) between the two
     fn draw(&self, py: Python<'_>, t: f32, out: PyBuffer<u8>) -> PyResult<()> {
-        let (w, h, layout) = self.size;
-        let out = write(&out, layout.bytes(w, h))?;
-        let engine = &self.engine;
-        py.detach(|| engine.draw(t, out));
-        Ok(())
+        match (&self.pair, &self.a.get().0, &self.b.get().0) {
+            (On::Cpu(pair), On::Cpu(a), On::Cpu(b)) => {
+                let out = write(&out, a.shape.layout.bytes(a.shape.size.0, a.shape.size.1))?;
+                py.detach(|| pair.draw(a, b, t, out));
+                Ok(())
+            }
+            #[cfg(feature = "gpu")]
+            (On::Gpu(pair), On::Gpu(a), On::Gpu(b)) => {
+                let out = write(&out, a.shape.layout.bytes(a.shape.size.0, a.shape.size.1))?;
+                py.detach(|| pair.draw(a, b, t, out)).map_err(PyRuntimeError::new_err)
+            }
+            _ => Err(PyRuntimeError::new_err("these frames belong to different engines")),
+        }
     }
 }
 
@@ -193,6 +270,8 @@ fn occlusion(ab: PyBuffer<f32>, ba: PyBuffer<f32>, soften: f32, out: PyBuffer<f3
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Engine>()?;
+    m.add_class::<Frame>()?;
+    m.add_class::<Pair>()?;
     m.add_function(wrap_pyfunction!(gray, m)?)?;
     m.add_function(wrap_pyfunction!(gaussian_kernel, m)?)?;
     m.add_function(wrap_pyfunction!(gradients, m)?)?;

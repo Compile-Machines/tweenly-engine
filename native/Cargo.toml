@@ -10,8 +10,14 @@ publish = false
 name = "_native"
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["gpu"]
+gpu = ["dep:wgpu", "dep:pollster"] # the graphics card mode. Without it the build is much smaller and faster
+
 [dependencies]
 pyo3 = { version = "0.30", features = ["abi3-py311"] }
+pollster = { version = "1", optional = true }
+wgpu = { version = "31", optional = true, default-features = false, features = ["std", "wgsl", "vulkan", "dx12", "metal"] }
 
 [profile.release]
 lto = "fat"

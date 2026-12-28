@@ -4,6 +4,8 @@
 //! Lucas-Kanade's small-motion assumption holds. Flow is solved at the coarsest level first, then refined level by
 //! level. Level k has size ceil(size / 2^k), and pixel x at level k sits at pixel x * 2^k at level 0.
 
+use std::sync::{Mutex, MutexGuard};
+
 use crate::fast;
 use crate::simd::{Simd, N};
 
@@ -67,6 +69,11 @@ impl<T: Value> Plane<T> {
         &mut self.data[(y + ROWS) * self.stride + LEFT..][..self.w]
     }
 
+    /// Only the picture, without the spare room
+    pub fn packed(&self) -> Vec<T> {
+        (0..self.h).flat_map(|y| self.row(y).iter().copied()).collect()
+    }
+
     pub fn edges(&mut self) {
         let stride = self.stride;
         for y in 0..self.h {
@@ -98,30 +105,32 @@ impl<T: Value> Drop for Plane<T> {
 }
 
 /// Every pair of frames needs the same pictures again. Asking the system for that memory each time costs more than
-/// some of the math, so every thread keeps what it used.
+/// some of the math, so it is kept.
 pub trait Value: Copy + Default + 'static {
-    fn pool<R>(with: impl FnOnce(&mut Vec<Vec<Self>>) -> R) -> R;
+    fn pool() -> MutexGuard<'static, Vec<Vec<Self>>>;
 
     fn take(len: usize) -> Vec<Self> {
-        Self::pool(|pool| pool.iter().rposition(|data| data.len() == len).map(|k| pool.swap_remove(k))).unwrap_or_else(|| vec![Self::default(); len])
+        let mut pool = Self::pool();
+        let kept = pool.iter().rposition(|data| data.len() == len).map(|k| pool.remove(k));
+        drop(pool);
+        kept.unwrap_or_else(|| vec![Self::default(); len])
     }
 
     fn give_back(data: Vec<Self>) {
-        Self::pool(|pool| {
-            if pool.len() >= 128 {
-                pool.remove(0); // left over from another size
-            }
-            pool.push(data);
-        });
+        let mut pool = Self::pool();
+        if pool.len() >= 1024 {
+            pool.remove(0); // left over from another size
+        }
+        pool.push(data);
     }
 }
 
 macro_rules! value {
     ($kind:ty) => {
         impl Value for $kind {
-            fn pool<R>(with: impl FnOnce(&mut Vec<Vec<Self>>) -> R) -> R {
-                thread_local!(static POOL: std::cell::RefCell<Vec<Vec<$kind>>> = const { std::cell::RefCell::new(Vec::new()) });
-                POOL.with(|pool| with(&mut pool.borrow_mut()))
+            fn pool() -> MutexGuard<'static, Vec<Vec<Self>>> {
+                static POOL: Mutex<Vec<Vec<$kind>>> = Mutex::new(Vec::new());
+                POOL.lock().unwrap_or_else(|broken| broken.into_inner())
             }
         }
     };

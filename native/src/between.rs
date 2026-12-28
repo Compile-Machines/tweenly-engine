@@ -173,7 +173,10 @@ unsafe fn landing_with<S: Simd>(flow: &Flow, y: usize, time: f32, stride: usize,
     for x in (0..w).step_by(N) {
         let tx = S::add(S::add(S::add(S::set(x as f32), S::ramp()), S::mul(time, S::load(u.add(x)))), half);
         let ty = S::add(S::add(S::set(y as f32), S::mul(time, S::load(v.add(x)))), half);
-        let lands = S::both(S::both(S::less(S::set(0.0), tx), S::less(tx, S::set(w as f32))), S::both(S::less(S::set(0.0), ty), S::less(ty, S::set(h as f32))));
+        let lands = S::both(
+            S::both(S::less(S::set(0.0), tx), S::less(tx, S::set(w as f32))),
+            S::both(S::less(S::set(0.0), ty), S::less(ty, S::set(h as f32))),
+        );
         let (tx, ty) = (S::pick(lands, tx, S::set(-1.0)), S::pick(lands, ty, S::set(0.0)));
         S::istore(targets.as_mut_ptr().add(x), S::iadd(S::imul(S::int(ty), S::iset(stride as i32)), S::int(tx)));
     }

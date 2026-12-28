@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=77", "setuptools-rust>=1.12"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -14,7 +14,6 @@ requires-python = ">=3.11"
 dynamic = ["version"]
 dependencies = [
   "numpy>=2.0",
-  "numba>=0.61",
   "fastapi>=0.115",
   "uvicorn>=0.30",
   "python-multipart>=0.0.12",
@@ -29,11 +28,20 @@ tweenly = "tweenly.cli:main"
 
 # The code is in app/, and is called tweenly once it is installed
 [tool.setuptools]
-packages = ["tweenly", "tweenly.engine"]
+packages = ["tweenly"]
 package-dir = { tweenly = "app" }
 
 [tool.setuptools.dynamic]
 version = { attr = "app.__version__" }
+
+# The math, in Rust. One file works for every Python from 3.11 on.
+[[tool.setuptools-rust.ext-modules]]
+target = "tweenly._native"
+path = "native/Cargo.toml"
+args = ["--locked"]
+
+[tool.distutils.bdist_wheel]
+py-limited-api = "cp311"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

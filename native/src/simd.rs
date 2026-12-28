@@ -77,53 +77,101 @@ impl Simd for Plain {
     type I = [i32; N];
 
     #[inline(always)]
-    unsafe fn set(v: f32) -> Self::F { [v; N] }
+    unsafe fn set(v: f32) -> Self::F {
+        [v; N]
+    }
     #[inline(always)]
-    unsafe fn load(p: *const f32) -> Self::F { p.cast::<Self::F>().read_unaligned() }
+    unsafe fn load(p: *const f32) -> Self::F {
+        p.cast::<Self::F>().read_unaligned()
+    }
     #[inline(always)]
-    unsafe fn store(p: *mut f32, v: Self::F) { p.cast::<Self::F>().write_unaligned(v) }
+    unsafe fn store(p: *mut f32, v: Self::F) {
+        p.cast::<Self::F>().write_unaligned(v)
+    }
     #[inline(always)]
-    unsafe fn add(a: Self::F, b: Self::F) -> Self::F { each!(i => a[i] + b[i]) }
+    unsafe fn add(a: Self::F, b: Self::F) -> Self::F {
+        each!(i => a[i] + b[i])
+    }
     #[inline(always)]
-    unsafe fn sub(a: Self::F, b: Self::F) -> Self::F { each!(i => a[i] - b[i]) }
+    unsafe fn sub(a: Self::F, b: Self::F) -> Self::F {
+        each!(i => a[i] - b[i])
+    }
     #[inline(always)]
-    unsafe fn mul(a: Self::F, b: Self::F) -> Self::F { each!(i => a[i] * b[i]) }
+    unsafe fn mul(a: Self::F, b: Self::F) -> Self::F {
+        each!(i => a[i] * b[i])
+    }
     #[inline(always)]
-    unsafe fn div(a: Self::F, b: Self::F) -> Self::F { each!(i => a[i] / b[i]) }
+    unsafe fn div(a: Self::F, b: Self::F) -> Self::F {
+        each!(i => a[i] / b[i])
+    }
     #[inline(always)]
-    unsafe fn min(a: Self::F, b: Self::F) -> Self::F { each!(i => if a[i] < b[i] { a[i] } else { b[i] }) }
+    unsafe fn min(a: Self::F, b: Self::F) -> Self::F {
+        each!(i => if a[i] < b[i] { a[i] } else { b[i] })
+    }
     #[inline(always)]
-    unsafe fn max(a: Self::F, b: Self::F) -> Self::F { each!(i => if a[i] > b[i] { a[i] } else { b[i] }) }
+    unsafe fn max(a: Self::F, b: Self::F) -> Self::F {
+        each!(i => if a[i] > b[i] { a[i] } else { b[i] })
+    }
     #[inline(always)]
-    unsafe fn sqrt(a: Self::F) -> Self::F { each!(i => a[i].sqrt()) }
+    unsafe fn sqrt(a: Self::F) -> Self::F {
+        each!(i => a[i].sqrt())
+    }
     #[inline(always)]
-    unsafe fn abs(a: Self::F) -> Self::F { each!(i => a[i].abs()) }
+    unsafe fn abs(a: Self::F) -> Self::F {
+        each!(i => a[i].abs())
+    }
     #[inline(always)]
-    unsafe fn less(a: Self::F, b: Self::F) -> Self::F { each!(i => if a[i] < b[i] { YES } else { 0.0 }) }
+    unsafe fn less(a: Self::F, b: Self::F) -> Self::F {
+        each!(i => if a[i] < b[i] { YES } else { 0.0 })
+    }
     #[inline(always)]
-    unsafe fn both(a: Self::F, b: Self::F) -> Self::F { each!(i => f32::from_bits(a[i].to_bits() & b[i].to_bits())) }
+    unsafe fn both(a: Self::F, b: Self::F) -> Self::F {
+        each!(i => f32::from_bits(a[i].to_bits() & b[i].to_bits()))
+    }
     #[inline(always)]
-    unsafe fn pick(mask: Self::F, a: Self::F, b: Self::F) -> Self::F { each!(i => if mask[i].to_bits() != 0 { a[i] } else { b[i] }) }
+    unsafe fn pick(mask: Self::F, a: Self::F, b: Self::F) -> Self::F {
+        each!(i => if mask[i].to_bits() != 0 { a[i] } else { b[i] })
+    }
     #[inline(always)]
-    unsafe fn any(mask: Self::F) -> bool { mask.iter().any(|m| m.to_bits() != 0) }
+    unsafe fn any(mask: Self::F) -> bool {
+        mask.iter().any(|m| m.to_bits() != 0)
+    }
     #[inline(always)]
-    unsafe fn int(a: Self::F) -> Self::I { each!(i => a[i] as i32) }
+    unsafe fn int(a: Self::F) -> Self::I {
+        each!(i => a[i] as i32)
+    }
     #[inline(always)]
-    unsafe fn float(a: Self::I) -> Self::F { each!(i => a[i] as f32) }
+    unsafe fn float(a: Self::I) -> Self::F {
+        each!(i => a[i] as f32)
+    }
     #[inline(always)]
-    unsafe fn iset(v: i32) -> Self::I { [v; N] }
+    unsafe fn iset(v: i32) -> Self::I {
+        [v; N]
+    }
     #[inline(always)]
-    unsafe fn istore(p: *mut i32, v: Self::I) { p.cast::<Self::I>().write_unaligned(v) }
+    unsafe fn istore(p: *mut i32, v: Self::I) {
+        p.cast::<Self::I>().write_unaligned(v)
+    }
     #[inline(always)]
-    unsafe fn iadd(a: Self::I, b: Self::I) -> Self::I { each!(i => a[i].wrapping_add(b[i])) }
+    unsafe fn iadd(a: Self::I, b: Self::I) -> Self::I {
+        each!(i => a[i].wrapping_add(b[i]))
+    }
     #[inline(always)]
-    unsafe fn imul(a: Self::I, b: Self::I) -> Self::I { each!(i => a[i].wrapping_mul(b[i])) }
+    unsafe fn imul(a: Self::I, b: Self::I) -> Self::I {
+        each!(i => a[i].wrapping_mul(b[i]))
+    }
     #[inline(always)]
-    unsafe fn ramp() -> Self::F { each!(i => i as f32) }
+    unsafe fn ramp() -> Self::F {
+        each!(i => i as f32)
+    }
     #[inline(always)]
-    unsafe fn in_a_row(v: Self::I) -> Option<i32> { (0..N).all(|i| v[i] == v[0] + i as i32).then_some(v[0]) }
+    unsafe fn in_a_row(v: Self::I) -> Option<i32> {
+        (0..N).all(|i| v[i] == v[0] + i as i32).then_some(v[0])
+    }
     #[inline(always)]
-    unsafe fn gather(p: *const f32, v: Self::I) -> Self::F { each!(i => *p.offset(v[i] as isize)) }
+    unsafe fn gather(p: *const f32, v: Self::I) -> Self::F {
+        each!(i => *p.offset(v[i] as isize))
+    }
     #[inline(always)]
     unsafe fn zip(a: Self::F, b: Self::F) -> (Self::F, Self::F) {
         (each!(i => if i % 2 == 0 { a[i / 2] } else { b[i / 2] }), each!(i => if i % 2 == 0 { a[4 + i / 2] } else { b[4 + i / 2] }))
@@ -195,49 +243,93 @@ mod avx2 {
         type I = __m256i;
 
         #[inline(always)]
-        unsafe fn set(v: f32) -> __m256 { _mm256_set1_ps(v) }
+        unsafe fn set(v: f32) -> __m256 {
+            _mm256_set1_ps(v)
+        }
         #[inline(always)]
-        unsafe fn load(p: *const f32) -> __m256 { _mm256_loadu_ps(p) }
+        unsafe fn load(p: *const f32) -> __m256 {
+            _mm256_loadu_ps(p)
+        }
         #[inline(always)]
-        unsafe fn store(p: *mut f32, v: __m256) { _mm256_storeu_ps(p, v) }
+        unsafe fn store(p: *mut f32, v: __m256) {
+            _mm256_storeu_ps(p, v)
+        }
         #[inline(always)]
-        unsafe fn add(a: __m256, b: __m256) -> __m256 { _mm256_add_ps(a, b) }
+        unsafe fn add(a: __m256, b: __m256) -> __m256 {
+            _mm256_add_ps(a, b)
+        }
         #[inline(always)]
-        unsafe fn sub(a: __m256, b: __m256) -> __m256 { _mm256_sub_ps(a, b) }
+        unsafe fn sub(a: __m256, b: __m256) -> __m256 {
+            _mm256_sub_ps(a, b)
+        }
         #[inline(always)]
-        unsafe fn mul(a: __m256, b: __m256) -> __m256 { _mm256_mul_ps(a, b) }
+        unsafe fn mul(a: __m256, b: __m256) -> __m256 {
+            _mm256_mul_ps(a, b)
+        }
         #[inline(always)]
-        unsafe fn div(a: __m256, b: __m256) -> __m256 { _mm256_div_ps(a, b) }
+        unsafe fn div(a: __m256, b: __m256) -> __m256 {
+            _mm256_div_ps(a, b)
+        }
         #[inline(always)]
-        unsafe fn min(a: __m256, b: __m256) -> __m256 { _mm256_min_ps(a, b) }
+        unsafe fn min(a: __m256, b: __m256) -> __m256 {
+            _mm256_min_ps(a, b)
+        }
         #[inline(always)]
-        unsafe fn max(a: __m256, b: __m256) -> __m256 { _mm256_max_ps(a, b) }
+        unsafe fn max(a: __m256, b: __m256) -> __m256 {
+            _mm256_max_ps(a, b)
+        }
         #[inline(always)]
-        unsafe fn sqrt(a: __m256) -> __m256 { _mm256_sqrt_ps(a) }
+        unsafe fn sqrt(a: __m256) -> __m256 {
+            _mm256_sqrt_ps(a)
+        }
         #[inline(always)]
-        unsafe fn abs(a: __m256) -> __m256 { _mm256_andnot_ps(_mm256_set1_ps(-0.0), a) }
+        unsafe fn abs(a: __m256) -> __m256 {
+            _mm256_andnot_ps(_mm256_set1_ps(-0.0), a)
+        }
         #[inline(always)]
-        unsafe fn less(a: __m256, b: __m256) -> __m256 { _mm256_cmp_ps::<_CMP_LT_OQ>(a, b) }
+        unsafe fn less(a: __m256, b: __m256) -> __m256 {
+            _mm256_cmp_ps::<_CMP_LT_OQ>(a, b)
+        }
         #[inline(always)]
-        unsafe fn both(a: __m256, b: __m256) -> __m256 { _mm256_and_ps(a, b) }
+        unsafe fn both(a: __m256, b: __m256) -> __m256 {
+            _mm256_and_ps(a, b)
+        }
         #[inline(always)]
-        unsafe fn pick(mask: __m256, a: __m256, b: __m256) -> __m256 { _mm256_blendv_ps(b, a, mask) }
+        unsafe fn pick(mask: __m256, a: __m256, b: __m256) -> __m256 {
+            _mm256_blendv_ps(b, a, mask)
+        }
         #[inline(always)]
-        unsafe fn any(mask: __m256) -> bool { _mm256_movemask_ps(mask) != 0 }
+        unsafe fn any(mask: __m256) -> bool {
+            _mm256_movemask_ps(mask) != 0
+        }
         #[inline(always)]
-        unsafe fn int(a: __m256) -> __m256i { _mm256_cvttps_epi32(a) }
+        unsafe fn int(a: __m256) -> __m256i {
+            _mm256_cvttps_epi32(a)
+        }
         #[inline(always)]
-        unsafe fn float(a: __m256i) -> __m256 { _mm256_cvtepi32_ps(a) }
+        unsafe fn float(a: __m256i) -> __m256 {
+            _mm256_cvtepi32_ps(a)
+        }
         #[inline(always)]
-        unsafe fn iset(v: i32) -> __m256i { _mm256_set1_epi32(v) }
+        unsafe fn iset(v: i32) -> __m256i {
+            _mm256_set1_epi32(v)
+        }
         #[inline(always)]
-        unsafe fn istore(p: *mut i32, v: __m256i) { _mm256_storeu_si256(p.cast(), v) }
+        unsafe fn istore(p: *mut i32, v: __m256i) {
+            _mm256_storeu_si256(p.cast(), v)
+        }
         #[inline(always)]
-        unsafe fn iadd(a: __m256i, b: __m256i) -> __m256i { _mm256_add_epi32(a, b) }
+        unsafe fn iadd(a: __m256i, b: __m256i) -> __m256i {
+            _mm256_add_epi32(a, b)
+        }
         #[inline(always)]
-        unsafe fn imul(a: __m256i, b: __m256i) -> __m256i { _mm256_mullo_epi32(a, b) }
+        unsafe fn imul(a: __m256i, b: __m256i) -> __m256i {
+            _mm256_mullo_epi32(a, b)
+        }
         #[inline(always)]
-        unsafe fn ramp() -> __m256 { _mm256_setr_ps(0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0) }
+        unsafe fn ramp() -> __m256 {
+            _mm256_setr_ps(0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0)
+        }
         #[inline(always)]
         unsafe fn in_a_row(i: __m256i) -> Option<i32> {
             let first = _mm_cvtsi128_si32(_mm256_castsi256_si128(i));
@@ -245,7 +337,9 @@ mod avx2 {
             (_mm256_movemask_epi8(_mm256_cmpeq_epi32(i, row)) == -1).then_some(first)
         }
         #[inline(always)]
-        unsafe fn gather(p: *const f32, i: __m256i) -> __m256 { _mm256_i32gather_ps::<4>(p, i) }
+        unsafe fn gather(p: *const f32, i: __m256i) -> __m256 {
+            _mm256_i32gather_ps::<4>(p, i)
+        }
         #[inline(always)]
         unsafe fn zip(a: __m256, b: __m256) -> (__m256, __m256) {
             let (low, high) = (_mm256_unpacklo_ps(a, b), _mm256_unpackhi_ps(a, b));
@@ -264,7 +358,12 @@ mod avx2 {
                 Some(first) => {
                     let p = p.offset(first as isize);
                     let spread = _mm256_setr_epi8(0, 1, 2, 3, 1, 2, 3, 4, 2, 3, 4, 5, 3, 4, 5, 6, 4, 5, 6, 7, 5, 6, 7, 8, 6, 7, 8, 9, 7, 8, 9, 10);
-                    [spread_row(p, spread), spread_row(p.add(stride), spread), spread_row(p.add(2 * stride), spread), spread_row(p.add(3 * stride), spread)]
+                    [
+                        spread_row(p, spread),
+                        spread_row(p.add(stride), spread),
+                        spread_row(p.add(2 * stride), spread),
+                        spread_row(p.add(3 * stride), spread),
+                    ]
                 }
                 None => [
                     _mm256_i32gather_epi32::<1>(p.cast(), start),
