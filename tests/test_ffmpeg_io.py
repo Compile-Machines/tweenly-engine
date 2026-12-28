@@ -7,9 +7,9 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
-from app.ffmpeg_io import FrameReader, FrameWriter
-from app.flow import BlendInterpolator
-from app.pipeline import ChunkTask, process_chunk
+from app.processing.ffmpeg_io import FrameReader, FrameWriter
+from app.motion.flow import BlendInterpolator
+from app.processing.pipeline import ChunkTask, process_chunk
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
 
@@ -73,7 +73,7 @@ def test_writer_pads_odd_dimensions(tmp_path):
 
 
 def test_parse_preprocess():
-    from app.ffmpeg_io import parse_preprocess
+    from app.processing.ffmpeg_io import parse_preprocess
 
     assert parse_preprocess(None) == []
     assert parse_preprocess("denoise, sharpen,denoise") == ["denoise", "sharpen"]

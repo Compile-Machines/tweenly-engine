@@ -1,7 +1,7 @@
 """The flow interpolator must move objects, not cross-fade them."""
 import numpy as np
 
-from app.flow import BlendInterpolator, FlowInterpolator
+from app.motion.flow import BlendInterpolator, FlowInterpolator
 
 
 def textured_frame(square_x, size=(180, 320)):
