@@ -44,6 +44,19 @@ debug = false # also with "pip install -e ."
 [tool.distutils.bdist_wheel]
 py-limited-api = "cp311"
 
+# The ready-made packages of a release (.github/workflows/release.yml)
+[tool.cibuildwheel]
+build = "cp311-*"
+skip = "*-musllinux_* *-win32 *-manylinux_i686"
+test-command = "python -c \"from tweenly.flow import FlowInterpolator; import numpy as np; FlowInterpolator().between(np.zeros((64, 64, 3), np.uint8), np.ones((64, 64, 3), np.uint8), 2)\""
+
+[tool.cibuildwheel.linux]
+before-all = "curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal"
+environment = { PATH = "$HOME/.cargo/bin:$PATH" }
+
+[tool.cibuildwheel.macos]
+environment = { MACOSX_DEPLOYMENT_TARGET = "11.0" }
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

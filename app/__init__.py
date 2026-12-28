@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 
 def interpolate(source: str, output: str, factor: int = 2, mode: str = "flow", preprocess: str = "",
