@@ -26,7 +26,6 @@ from starlette.exceptions import HTTPException
 
 from . import __version__
 from .errors import ApiError
-from .flow import warm_up
 from .local_api import Videos, data_folder, router
 from .video import VideoError, require_ffmpeg
 from .worker import ChunkProcess
@@ -135,7 +134,6 @@ def main() -> int:
     except VideoError as exc:
         print(exc, file=sys.stderr)
         return 1
-    threading.Thread(target=warm_up, name="warm-up", daemon=True).start()  # so the first video doesn't have to wait
     uvicorn.run(create_app(os.getenv("ENGINE_KEY") or None), host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "8000")),
                 log_level="warning", timeout_graceful_shutdown=5)
     return 0

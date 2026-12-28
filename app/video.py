@@ -17,7 +17,6 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Callable
 
-from .flow import warm_up
 from .pipeline import Cancelled
 from .worker import ChunkProcess
 
@@ -104,8 +103,6 @@ def process_video(source: str, output: str, info: VideoInfo, factor: int, mode: 
     source, output = os.path.abspath(source), os.path.abspath(output)
     if source == output:
         raise VideoError("Choose another name for the output, or it would replace the original")
-    if mode != "blend":
-        warm_up()  # otherwise every chunk would compile the same math at the same time
     workers = workers or default_workers()
     # Short videos are cut smaller, so every worker has something to do. Below 8 frames, starting up costs more than it saves
     size = chunk_frames or max(2, min(round(float(Fraction(info.fps)) * CHUNK_SECONDS), max(8, -(-info.frames // workers))))

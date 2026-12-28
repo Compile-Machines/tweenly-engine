@@ -131,7 +131,7 @@ def process_chunk(
     def emit(frame: np.ndarray) -> None:
         nonlocal writer
         if writer is None:
-            writer = FrameWriter(task.output_path, task.width, task.height, fps * task.factor, x264_preset, x264_crf, threads)
+            writer = FrameWriter(task.output_path, reader.width, reader.height, fps * task.factor, x264_preset, x264_crf, threads, "yuv420p")
         writer.write(frame)
 
     try:

@@ -1,15 +1,12 @@
-"""Unit tests for the hand-written math in app/engine/. Synthetic images with KNOWN motion,
+"""Unit tests for the hand-written math in native/src. Synthetic images with KNOWN motion,
 so every check compares against ground truth instead of eyeballing output."""
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from app.engine.flow import PRESETS, estimate_flow, median3
-from app.engine.image import gradients, to_gray
-from app.engine.occlusion import occlusion_mask
-from app.engine.pyramid import box_filter, build_pyramid, gaussian_blur, gaussian_kernel
-from app.engine.warp import remap, upscale_flow, warp_by_flow
+from app.engine import (box_filter, double_flow, downsample, estimate_flow, gaussian_blur, gaussian_kernel, gradients, median3,
+                        occlusion_mask, to_gray, warp_by_flow)
 from app.flow import FlowInterpolator
 
 
@@ -47,9 +44,12 @@ def test_blur_keeps_constant_image_constant():
     assert np.allclose(gaussian_blur(img, 2.0), 42.0)
 
 
-def test_pyramid_halves_each_level_and_respects_min_side():
-    levels = build_pyramid(np.zeros((181, 320), np.float32), min_side=12)
-    assert [lvl.shape for lvl in levels] == [(181, 320), (91, 160), (46, 80), (23, 40), (12, 20)]
+def test_downsample_blurs_and_keeps_every_second_pixel():
+    img = np.random.default_rng(2).uniform(0, 255, size=(23, 40)).astype(np.float32)
+    kernel = np.array([1, 4, 6, 4, 1]) / 16
+    padded = np.pad(img, 2, mode="edge")
+    naive = np.array([[kernel @ padded[y:y + 5, x:x + 5] @ kernel for x in range(0, 40, 2)] for y in range(0, 23, 2)])
+    assert naive.shape == (12, 20) and np.allclose(downsample(img), naive, atol=1e-3)
 
 
 def test_gradients_of_a_ramp():
@@ -67,6 +67,11 @@ def test_to_gray_uses_bgr_weights():
 
 
 # ---- warping -----------------------------------------------------------------------------
+
+def remap(img, map_x, map_y):
+    ys, xs = np.mgrid[0:map_x.shape[0], 0:map_x.shape[1]].astype(np.float32)
+    return warp_by_flow(img, np.stack([map_x - xs, map_y - ys], axis=2))
+
 
 def test_remap_identity_returns_image():
     img = np.random.default_rng(1).integers(0, 255, size=(9, 11, 3)).astype(np.uint8)
@@ -94,9 +99,9 @@ def test_warp_by_integer_flow_shifts_image():
     assert np.allclose(warp_by_flow(img, flow)[:, :-3], img[:, 3:])
 
 
-def test_upscale_flow_scales_vectors():
+def test_double_flow_scales_vectors():
     flow = np.full((5, 6, 2), 1.5, np.float32)
-    up = upscale_flow(flow, 20, 24, 4)
+    up = double_flow(double_flow(flow, 10, 12), 20, 24)
     assert up.shape == (20, 24, 2) and np.allclose(up, 6.0)
 
 
@@ -107,7 +112,7 @@ def test_flow_recovers_known_global_shift(dx, dy):
     h, w = 120, 160
     a = sinusoid_texture(h, w)
     b = sinusoid_texture(h, w, dx, dy)  # content of a moved by (dx, dy)
-    flow = estimate_flow(build_pyramid(a), build_pyramid(b), PRESETS["medium"])
+    flow = estimate_flow(a, b, "medium")
     inner = flow[20:-20, 20:-20]  # borders have no partner pixels when content moves
     err = np.hypot(inner[..., 0] - dx, inner[..., 1] - dy)
     assert np.median(err) < 0.15
@@ -116,15 +121,14 @@ def test_flow_recovers_known_global_shift(dx, dy):
 
 def test_flow_is_zero_for_identical_frames():
     a = sinusoid_texture(64, 80)
-    flow = estimate_flow(build_pyramid(a), build_pyramid(a), PRESETS["fast"])
+    flow = estimate_flow(a, a, "fast")
     assert np.abs(flow).max() < 1e-3
 
 
 def test_flow_on_downscaled_level_upscales_correctly():
     a = sinusoid_texture(160, 240)
     b = sinusoid_texture(160, 240, 8.0, -4.0)
-    pa, pb = build_pyramid(a), build_pyramid(b)
-    flow = upscale_flow(estimate_flow(pa, pb, PRESETS["medium"], finest_level=1), 160, 240, 2)
+    flow = double_flow(estimate_flow(a, b, "medium", level=1), 160, 240)
     inner = flow[30:-30, 30:-30]
     assert abs(np.median(inner[..., 0]) - 8.0) < 0.3
     assert abs(np.median(inner[..., 1]) + 4.0) < 0.3
