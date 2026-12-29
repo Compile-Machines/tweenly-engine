@@ -1,5 +1,6 @@
 # Makes a new release for every push to main, once all checks in test.yml pass: a GitHub release with the packages for
-# every system, and the Docker image at ghcr.io/compile-machines/tweenly-engine
+# Windows and Linux, and the Docker image at ghcr.io/compile-machines/tweenly-engine. Mac packages only when they are
+# ready in time (mac.yml).
 name: Release
 on:
   workflow_run: { workflows: [Test], types: [completed], branches: [main] }
@@ -16,7 +17,7 @@ jobs:
       - id: next
         run: |
           # The number after the last release: v1.0.4 becomes v1.0.5. For a bigger step, put [minor] or [major] in a commit message
-          if [ -n "$(git tag --points-at HEAD 'v*')" ]; then echo "::notice::This commit already has a release"; exit 0; fi
+          if [ -n "$(git tag --contains HEAD 'v*')" ]; then echo "::notice::This commit is already in a release"; exit 0; fi
           last=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
           commits=$(git log --format=%B ${last:+"$last.."}HEAD)
           IFS=. read -r major minor patch <<< "${last#v}"
@@ -29,6 +30,19 @@ jobs:
       - if: steps.next.outputs.version != ''
         uses: actions/upload-artifact@v7
         with: { name: notes, path: notes.md }
+
+  mac: # only starts it, and doesn't wait
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions: { actions: write }
+    steps:
+      - run: gh workflow run mac.yml --ref main -f version="$VERSION" -f commit="$SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          VERSION: ${{ needs.version.outputs.version }}
 
   source:
     needs: version
@@ -53,7 +67,7 @@ jobs:
     if: needs.version.outputs.version != ''
     strategy:
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest, macos-15-intel]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     runs-on: ${{ matrix.os }}
     env: { VERSION: "${{ needs.version.outputs.version }}" }
     steps:
@@ -72,18 +86,28 @@ jobs:
   github:
     needs: [version, source, wheels]
     runs-on: ubuntu-latest
-    permissions: { contents: write }
+    permissions: { contents: write, actions: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/download-artifact@v8
         with: { pattern: "dist-*", merge-multiple: true, path: dist }
       - uses: actions/download-artifact@v8
         with: { name: notes }
+      - name: Take the Mac packages that are ready, and stop waiting for the others
+        continue-on-error: true # a release never fails because of a Mac
+        run: |
+          run=$(gh run list --workflow mac.yml --limit 20 --json databaseId,displayTitle --jq "[.[] | select(.displayTitle == \"Mac v$VERSION\")][0].databaseId // empty")
+          if [ -z "$run" ]; then echo "::notice::No Mac packages in this release"; exit 0; fi
+          gh run download "$run" --pattern 'dist-*' --dir mac || true
+          find mac -name '*.whl' -exec mv {} dist/ \; 2>/dev/null || true
+          ls dist
+          if ! ls dist/*macosx* > /dev/null 2>&1; then echo "::notice::No Mac was ready in time: this release has no Mac packages"; fi
+          if [ "$(gh run view "$run" --json status --jq .status)" != completed ]; then gh run cancel "$run"; fi
       - run: gh release create "v$VERSION" dist/* --target "$SHA" --title "v$VERSION" --notes-file notes.md
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
-          VERSION: ${{ needs.version.outputs.version }}
 
   image:
     needs: version
@@ -112,11 +136,11 @@ jobs:
 
   pypi: # only after you made the project on pypi.org and set the repository variable PYPI to true
     if: vars.PYPI == 'true'
-    needs: [source, wheels]
+    needs: [version, github]
     runs-on: ubuntu-latest
     permissions: { id-token: write }
     environment: pypi
     steps:
-      - uses: actions/download-artifact@v8
-        with: { pattern: "dist-*", merge-multiple: true, path: dist }
+      - run: gh release download "v$VERSION" --pattern 'tweenly_engine-*' --dir dist
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", VERSION: "${{ needs.version.outputs.version }}" }
       - uses: pypa/gh-action-pypi-publish@release/v1

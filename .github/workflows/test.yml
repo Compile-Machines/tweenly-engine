@@ -19,14 +19,13 @@ jobs:
       - name: Without the graphics card mode, like in the Docker image
         run: cargo check --locked --no-default-features --manifest-path native/Cargo.toml
 
-  alone: # installed without the rest of Tweenly, on every system, it has to make a real video
+  alone: # installed without the rest of Tweenly, it has to make a real video. Not on Mac: GitHub has too few
     strategy:
       fail-fast: false
       matrix:
         include:
           - { os: ubuntu-latest, python: "3.11", ffmpeg: "sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg" }
           - { os: ubuntu-latest, python: "3.14", ffmpeg: "sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg" }
-          - { os: macos-latest, python: "3.13", ffmpeg: "brew install ffmpeg" }
           - { os: windows-latest, python: "3.13", ffmpeg: "choco install ffmpeg -y --no-progress" }
     runs-on: ${{ matrix.os }}
     defaults: { run: { shell: bash } }

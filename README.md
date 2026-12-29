@@ -28,7 +28,7 @@ You need Python 3.11 or newer and [FFmpeg](https://ffmpeg.org/download.html) (Wi
 pip install tweenly-engine==1.2.0 --find-links https://github.com/Compile-Machines/tweenly-engine/releases/expanded_assets/v1.2.0
 ```
 
-This is ready to run on Windows, Mac and Linux. To install the newest code instead, get [Rust](https://rustup.rs) and use `pip install https://github.com/Compile-Machines/tweenly-engine/archive/refs/heads/main.zip`, which takes a few minutes.
+This is ready to run on Windows and Linux. On a Mac, some releases have no ready-made package: then the same command builds it, and you need [Rust](https://rustup.rs) for that. To install the newest code instead, get [Rust](https://rustup.rs) and use `pip install https://github.com/Compile-Machines/tweenly-engine/archive/refs/heads/main.zip`, which takes a few minutes.
 
 ## Use it
 
@@ -190,7 +190,7 @@ The code is in `app/`, and is called `tweenly` once it is installed:
 
 A change to the math has to keep or raise the benchmark score; GitHub checks that on every push.
 
-Every push to `main` becomes a [release](https://github.com/Compile-Machines/tweenly-engine/releases) once all checks pass, with packages for every system. GitHub picks the next number: `v1.2.0` becomes `v1.2.1`. For a bigger step, put `[minor]` or `[major]` in a commit message.
+Every push to `main` becomes a [release](https://github.com/Compile-Machines/tweenly-engine/releases) once all checks pass, with packages for Windows and Linux, and for Mac when GitHub had a free Mac in time. GitHub picks the next number: `v1.2.0` becomes `v1.2.1`. For a bigger step, put `[minor]` or `[major]` in a commit message.
 
 ## Licence
 
