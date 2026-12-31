@@ -5,8 +5,9 @@
 It is one of two things, never both:
 
   local API   the default. /v1/videos, for your own programs (local_api.py). No key, no limits.
-  worker      when ENGINE_KEY is set. Only POST /internal/chunks, for Tweenly's job-service, which sends one chunk
-              at a time by file path on a disk they share. Paths are trusted, so keep it off the internet.
+  worker      when ENGINE_KEY is set. Only for Tweenly's job-service, which sends one chunk at a time by file path on
+              a disk they share. Paths are trusted, so keep it off the internet. Chunks come in over gRPC
+              (grpc_worker.py, port 9000). POST /internal/chunks does the same for a job-service from before gRPC.
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ import json
 import logging
 import os
 import sys
-import threading
+from contextlib import asynccontextmanager
 
 import uvicorn
 from anyio import to_thread
@@ -28,39 +29,10 @@ from .. import __version__
 from .errors import ApiError
 from .local_api import Videos, data_folder, router
 from ..processing.video import VideoError, require_ffmpeg
-from ..processing.worker import ChunkProcess
+from ..processing.worker import Outputs
 
 
-
-class _Outputs:
-    """One process per output file: a retry waits until the attempt before it has stopped writing."""
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._busy: dict[str, ChunkProcess] = {}
-
-    def start(self, task: dict) -> ChunkProcess:
-        path = str(task.get("outputPath"))
-        with self._lock:
-            previous = self._busy.pop(path, None)
-        if previous is not None:
-            previous.stop()
-            previous.wait()
-        chunk = ChunkProcess(task)
-        with self._lock:
-            self._busy[path] = chunk
-        return chunk
-
-    def finish(self, task: dict, chunk: ChunkProcess) -> None:
-        path = str(task.get("outputPath"))
-        with self._lock:
-            if self._busy.get(path) is chunk:
-                del self._busy[path]
-
-
-def _add_worker(app: FastAPI, key: str) -> None:
-    outputs = _Outputs()
-
+def _add_worker(app: FastAPI, key: str, outputs: Outputs) -> None:
     @app.post("/internal/chunks", include_in_schema=False)
     async def run_chunk(request: Request):
         """The task as JSON in, one JSON event per line out (run_chunk.py). Closing the connection stops the chunk."""
@@ -90,10 +62,27 @@ def _add_worker(app: FastAPI, key: str) -> None:
         return StreamingResponse(lines(), media_type="application/x-ndjson")
 
 
-def create_app(engine_key: str | None = None, videos: Videos | None = None) -> FastAPI:
+def _with_grpc(address: str, key: str, outputs: Outputs):
+    """Runs the gRPC server for as long as the HTTP one. Not after uvicorn.run(): on SIGTERM that never returns."""
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        from .grpc_worker import start  # only the worker needs grpcio
+        server = start(address, key, outputs)
+        try:
+            yield
+        finally:
+            await to_thread.run_sync(server.stop(grace=5).wait)
+
+    return lifespan
+
+
+def create_app(engine_key: str | None = None, videos: Videos | None = None, grpc_address: str | None = None) -> FastAPI:
+    """grpc_address, such as "0.0.0.0:9000", is only for the worker."""
     worker = bool(engine_key)
+    outputs = Outputs()
     app = FastAPI(title="Tweenly engine", version=__version__, docs_url=None if worker else "/docs", redoc_url=None,
-                  openapi_url=None if worker else "/openapi.json")
+                  openapi_url=None if worker else "/openapi.json",
+                  lifespan=_with_grpc(grpc_address, engine_key, outputs) if worker and grpc_address else None)
 
     @app.exception_handler(ApiError)
     async def api_error(_request: Request, exc: ApiError):
@@ -121,7 +110,7 @@ def create_app(engine_key: str | None = None, videos: Videos | None = None) -> F
         return {"status": "UP", "version": __version__}
 
     if worker:
-        _add_worker(app, engine_key)
+        _add_worker(app, engine_key, outputs)
     else:
         app.include_router(router(videos or Videos(data_folder())))
     return app
@@ -134,8 +123,9 @@ def main() -> int:
     except VideoError as exc:
         print(exc, file=sys.stderr)
         return 1
-    uvicorn.run(create_app(os.getenv("ENGINE_KEY") or None), host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "8000")),
-                log_level="warning", timeout_graceful_shutdown=5)
+    host = os.getenv("HOST", "127.0.0.1")
+    app = create_app(os.getenv("ENGINE_KEY") or None, grpc_address=f"{host}:{int(os.getenv('GRPC_PORT', '9000'))}")
+    uvicorn.run(app, host=host, port=int(os.getenv("PORT", "8000")), log_level="warning", timeout_graceful_shutdown=5)
     return 0
 
 

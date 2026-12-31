@@ -115,7 +115,8 @@ Environment variables. With Docker, add them as `-e NAME=value`.
 | `FLOW_MAX_SIDE` | `640` | Size at which motion is measured. Higher can follow small details, and is slower |
 | `ENGINE_DATA` | `/data` in Docker | Where the videos are kept |
 | `HOST`, `PORT` | `127.0.0.1`, `8000` | In Docker, `HOST` is `0.0.0.0` inside the container |
-| `ENGINE_KEY` | empty | Only for the Tweenly cloud. When set, `/v1` is off and the engine only takes chunks from job-service |
+| `ENGINE_KEY` | empty | Only for the Tweenly cloud. When set, `/v1` is off and the engine only takes chunks from job-service, over gRPC (`proto/engine.proto`). Needs `pip install ".[worker]"`; the Docker image has it |
+| `GRPC_PORT` | `9000` | The gRPC port. Only used with `ENGINE_KEY` |
 
 ## How it works
 

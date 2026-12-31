@@ -19,6 +19,10 @@ dependencies = [
   "python-multipart>=0.0.12",
 ]
 
+# Only for the Tweenly cloud, where job-service sends the chunks over gRPC
+[project.optional-dependencies]
+worker = ["grpcio>=1.86", "protobuf>=7.35.1"]
+
 [project.urls]
 Homepage = "https://tweenly.jianofreo.com"
 Source = "https://github.com/Compile-Machines/tweenly-engine"

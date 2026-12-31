@@ -2,3 +2,6 @@ numpy==2.2.6
 fastapi==0.168.5
 uvicorn==0.58.0
 python-multipart==0.0.37
+# Only for the Tweenly cloud (app/api/grpc_worker.py)
+grpcio==1.86.1
+protobuf==7.37.1
