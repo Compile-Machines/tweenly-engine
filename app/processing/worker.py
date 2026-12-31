@@ -72,3 +72,29 @@ class ChunkProcess:
         for line in lines:
             log.info("%s", line)
         return lines[-1] if lines else ""
+
+
+class Outputs:
+    """One process per output file: a retry waits until the attempt before it has stopped writing."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._busy: dict[str, ChunkProcess] = {}
+
+    def start(self, task: dict) -> ChunkProcess:
+        path = str(task.get("outputPath"))
+        with self._lock:
+            previous = self._busy.pop(path, None)
+        if previous is not None:
+            previous.stop()
+            previous.wait()
+        chunk = ChunkProcess(task)
+        with self._lock:
+            self._busy[path] = chunk
+        return chunk
+
+    def finish(self, task: dict, chunk: ChunkProcess) -> None:
+        path = str(task.get("outputPath"))
+        with self._lock:
+            if self._busy.get(path) is chunk:
+                del self._busy[path]

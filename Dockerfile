@@ -30,6 +30,8 @@ COPY --from=native /native/target/release/lib_native.so ./app/motion/_native.abi
 
 VOLUME /data
 EXPOSE 8000
+# gRPC, only when ENGINE_KEY is set
+EXPOSE 9000
 HEALTHCHECK --interval=5s --timeout=5s --retries=20 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
 CMD ["python", "-m", "app.api.server"]

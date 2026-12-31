@@ -134,6 +134,48 @@ jobs:
             ghcr.io/compile-machines/tweenly-engine:${{ env.VERSION }}
             ghcr.io/compile-machines/tweenly-engine:latest
 
+  # Puts this version on the live server, and nothing else. Off until the variable DEPLOY is true
+  # (docs/UPDATING.md in tweenly-infra)
+  deploy:
+    needs: [version, image]
+    if: needs.version.outputs.version != '' && vars.DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency: { group: deploy, cancel-in-progress: false } # never stopped halfway
+    permissions: {}
+    steps:
+      - name: Wake the server
+        if: vars.POWER_URL != ''
+        env: { POWER_URL: "${{ vars.POWER_URL }}", POWER_PASSWORD: "${{ secrets.POWER_PASSWORD }}" }
+        run: |
+          umask 077 # the password goes into a file, so it is not in the list of processes
+          printf 'header = "Authorization: Bearer %s"\n' "$POWER_PASSWORD" > "$RUNNER_TEMP/power"
+          for i in $(seq 40); do
+            # Also keeps it awake for as long as an update takes
+            state=$(curl -sS -m 30 -K "$RUNNER_TEMP/power" -d '{"keepAwakeMinutes":40}' "$POWER_URL/admin" | jq -r '.message // .state' || true)
+            echo "server: $state"
+            case "$state" in
+              ready) exit 0 ;;
+              closed) echo "::error::The server is switched off. Turn it on at /admin, then re-run this job"; exit 1 ;;
+              limit) echo "::error::Today's hours are used up. Allow more at /admin or wait until tomorrow, then re-run this job"; exit 1 ;;
+              "Wrong power password") echo "::error::The secret POWER_PASSWORD is wrong"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::warning::The site does not answer. Trying to update it anyway, because this version may repair it"
+      - name: Update engine
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }} # can only start deploy.sh on the server
+          VERSION: ${{ needs.version.outputs.version }}
+          # The server's public identity, so the key is never offered to another machine
+          SERVER: api.tweenly.jianofreo.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINRNub7B0sCV1nxT8AHIR79z8gb8yKGFIhZYOGG1Ns1m
+        run: |
+          umask 077
+          printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' > "$RUNNER_TEMP/key"
+          echo "$SERVER" > "$RUNNER_TEMP/known_hosts"
+          ssh -i "$RUNNER_TEMP/key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 ubuntu@api.tweenly.jianofreo.com "engine $VERSION"
+
   pypi: # only after you made the project on pypi.org and set the repository variable PYPI to true
     if: vars.PYPI == 'true'
     needs: [version, github]
